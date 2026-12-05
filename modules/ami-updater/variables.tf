@@ -31,6 +31,11 @@ variable "ssm_parameters" {
     arm64  = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
     x86_64 = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
   }
+
+  validation {
+    condition     = alltrue([for name in values(var.ssm_parameters) : startswith(name, "/")])
+    error_message = "Every ssm_parameters value must be a parameter name starting with a slash, such as /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64."
+  }
 }
 
 variable "min_age_hours" {
@@ -67,8 +72,19 @@ variable "refresh_preferences" {
 }
 
 variable "alarm_topic_arn" {
-  description = "Existing SNS topic ARN notified when the updater fails or a running AMI is more than 7 days past ami_max_age_days old (string)."
+  description = "Existing SNS topic ARN notified when the updater fails or a running AMI stays past ami_max_age_days by the age alarm's margin (string)."
   type        = string
+}
+
+variable "log_group_retention_days" {
+  description = "Days to retain the updater's CloudWatch log group (number). Must be a retention value CloudWatch Logs accepts."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = contains([1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653], var.log_group_retention_days)
+    error_message = "log_group_retention_days must be a retention period CloudWatch Logs supports, such as 30, 90, or 365."
+  }
 }
 
 variable "dry_run" {

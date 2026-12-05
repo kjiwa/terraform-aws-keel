@@ -4,6 +4,11 @@ mock_provider "aws" {
       account_id = "123456789012"
     }
   }
+  mock_data "aws_partition" {
+    defaults = {
+      partition = "aws"
+    }
+  }
   mock_resource "aws_kms_key" {
     defaults = {
       arn = "arn:aws:kms:us-east-2:123456789012:key/demo"
@@ -81,18 +86,18 @@ run "key_policy_trusts_source_for_copy_in_only" {
 
   assert {
     condition = (
-      length(jsondecode(aws_kms_key.backup_replica.policy).Statement) == 3
-      && jsondecode(aws_kms_key.backup_replica.policy).Statement[0].Sid == "RootFullAccess"
-      && jsondecode(aws_kms_key.backup_replica.policy).Statement[0].Principal.AWS == "arn:aws:iam::123456789012:root"
+      length(data.aws_iam_policy_document.backup_replica_kms.statement) == 3
+      && data.aws_iam_policy_document.backup_replica_kms.statement[0].sid == "RootFullAccess"
+      && one(data.aws_iam_policy_document.backup_replica_kms.statement[0].principals).identifiers == toset(["arn:aws:iam::123456789012:root"])
     )
     error_message = "Statement one must delegate to the backup account's own root."
   }
 
   assert {
     condition = (
-      jsondecode(aws_kms_key.backup_replica.policy).Statement[1].Sid == "SourceAccountCopyIn"
-      && jsondecode(aws_kms_key.backup_replica.policy).Statement[1].Principal.AWS == "arn:aws:iam::${var.source_account_id}:root"
-      && toset(jsondecode(aws_kms_key.backup_replica.policy).Statement[1].Action) == toset([
+      data.aws_iam_policy_document.backup_replica_kms.statement[1].sid == "SourceAccountCopyIn"
+      && one(data.aws_iam_policy_document.backup_replica_kms.statement[1].principals).identifiers == toset(["arn:aws:iam::${var.source_account_id}:root"])
+      && data.aws_iam_policy_document.backup_replica_kms.statement[1].actions == toset([
         "kms:Encrypt",
         "kms:Decrypt",
         "kms:ReEncryptFrom",
@@ -107,9 +112,11 @@ run "key_policy_trusts_source_for_copy_in_only" {
 
   assert {
     condition = (
-      jsondecode(aws_kms_key.backup_replica.policy).Statement[2].Sid == "SourceAccountCreateGrant"
-      && jsondecode(aws_kms_key.backup_replica.policy).Statement[2].Action == "kms:CreateGrant"
-      && jsondecode(aws_kms_key.backup_replica.policy).Statement[2].Condition.Bool["kms:GrantIsForAWSResource"] == "true"
+      data.aws_iam_policy_document.backup_replica_kms.statement[2].sid == "SourceAccountCreateGrant"
+      && toset(data.aws_iam_policy_document.backup_replica_kms.statement[2].actions) == toset(["kms:CreateGrant"])
+      && one(data.aws_iam_policy_document.backup_replica_kms.statement[2].condition).test == "Bool"
+      && one(data.aws_iam_policy_document.backup_replica_kms.statement[2].condition).variable == "kms:GrantIsForAWSResource"
+      && toset(one(data.aws_iam_policy_document.backup_replica_kms.statement[2].condition).values) == toset(["true"])
     )
     error_message = "CreateGrant must be limited to grants for AWS resources."
   }

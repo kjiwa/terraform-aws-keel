@@ -1,5 +1,5 @@
 #!/bin/sh
-# Every KMS key and backup vault under modules/ must carry prevent_destroy.
+# Every KMS key, backup vault and hosted zone under modules/ must carry prevent_destroy.
 set -eu
 
 TESTS_DIR="$(
@@ -11,11 +11,11 @@ readonly MODULES="$TESTS_DIR/../../modules"
 # shellcheck source=lib.sh
 . "$TESTS_DIR/lib.sh"
 
-# unprotected FILE: prints "type.name" for each key or vault block without
+# unprotected FILE: prints "type.name" for each key, vault or zone block without
 # prevent_destroy = true. Blocks end at the first closing brace in column 0.
 unprotected() {
   awk '
-    /^resource "aws_(kms_key|backup_vault)" / {
+    /^resource "aws_(kms_key|backup_vault|route53_zone)" / {
       name = $2 "." $3
       gsub(/"/, "", name)
       open = 1
@@ -30,9 +30,9 @@ unprotected() {
   ' "$1"
 }
 
-# scanned FILE: prints "type.name" for each key or vault block.
+# scanned FILE: prints "type.name" for each key, vault or zone block.
 scanned() {
-  grep -E '^resource "aws_(kms_key|backup_vault)" ' "$1" | awk '{ print $2 "." $3 }' | tr -d '"'
+  grep -E '^resource "aws_(kms_key|backup_vault|route53_zone)" ' "$1" | awk '{ print $2 "." $3 }' | tr -d '"'
 }
 
 main() {

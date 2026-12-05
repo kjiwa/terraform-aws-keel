@@ -1,6 +1,6 @@
 # dns
 
-Route 53 hosted zones with optional per-domain DNSSEC and extra records. Needs an `aws.us_east_1` provider alias for the DNSSEC KMS keys.
+Route 53 hosted zones with optional per-domain DNSSEC and extra records.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -22,6 +22,7 @@ Route 53 hosted zones with optional per-domain DNSSEC and extra records. Needs a
 | [aws_route53_zone.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_zone) | resource |
 | [aws_caller_identity.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/caller_identity) | data source |
 | [aws_iam_policy_document.dnssec_kms](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
+| [aws_partition.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/partition) | data source |
 
 ## Inputs
 

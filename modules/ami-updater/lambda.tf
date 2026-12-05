@@ -6,7 +6,7 @@ data "archive_file" "this" {
 
 resource "aws_cloudwatch_log_group" "this" {
   name              = "/aws/lambda/${local.function_name}"
-  retention_in_days = 30
+  retention_in_days = var.log_group_retention_days
 }
 
 resource "aws_lambda_function" "this" {

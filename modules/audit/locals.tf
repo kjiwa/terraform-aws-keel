@@ -1,14 +1,16 @@
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
+data "aws_partition" "current" {}
 
 locals {
   account_id = data.aws_caller_identity.current.account_id
   region     = data.aws_region.current.region
+  arn_prefix = "arn:${data.aws_partition.current.partition}"
 
   # CloudTrail validates bucket write access at create time, so the trail bucket
   # policy needs the trail ARN before the trail exists; referencing the resource
   # would be a dependency cycle.
-  trail_arn = "arn:aws:cloudtrail:${local.region}:${local.account_id}:trail/${var.name_prefix}"
+  trail_arn = "${local.arn_prefix}:cloudtrail:${local.region}:${local.account_id}:trail/${var.name_prefix}"
 
   metric_namespace = coalesce(
     var.metric_namespace,

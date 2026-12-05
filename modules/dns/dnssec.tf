@@ -1,8 +1,10 @@
+data "aws_caller_identity" "current" {}
+data "aws_partition" "current" {}
+
 locals {
   dnssec_domains = { for k, v in var.domains : k => v if v.dnssec }
+  arn_prefix     = "arn:${data.aws_partition.current.partition}"
 }
-
-data "aws_caller_identity" "current" {}
 
 data "aws_iam_policy_document" "dnssec_kms" {
   for_each = local.dnssec_domains
@@ -12,7 +14,7 @@ data "aws_iam_policy_document" "dnssec_kms" {
     actions = ["kms:*"]
     principals {
       type        = "AWS"
-      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
+      identifiers = ["${local.arn_prefix}:iam::${data.aws_caller_identity.current.account_id}:root"]
     }
     resources = ["*"]
   }
@@ -33,7 +35,7 @@ data "aws_iam_policy_document" "dnssec_kms" {
     condition {
       test     = "ArnLike"
       variable = "aws:SourceArn"
-      values   = ["arn:aws:route53:::hostedzone/${aws_route53_zone.this[each.key].zone_id}"]
+      values   = ["${local.arn_prefix}:route53:::hostedzone/${aws_route53_zone.this[each.key].zone_id}"]
     }
   }
 
@@ -57,7 +59,7 @@ data "aws_iam_policy_document" "dnssec_kms" {
 # default provider's region.
 resource "aws_kms_key" "dnssec" {
   for_each = local.dnssec_domains
-  provider = aws.us_east_1
+  region   = "us-east-1"
 
   description              = "Route53 DNSSEC KSK for ${each.key}"
   customer_master_key_spec = "ECC_NIST_P256"
@@ -74,7 +76,7 @@ resource "aws_kms_key" "dnssec" {
 
 resource "aws_kms_alias" "dnssec" {
   for_each = local.dnssec_domains
-  provider = aws.us_east_1
+  region   = "us-east-1"
 
   # Replace dots so the alias is valid (no dots allowed in alias names)
   name          = "alias/route53-dnssec-${replace(each.key, ".", "-")}"

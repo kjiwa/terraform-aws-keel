@@ -77,13 +77,12 @@ variable "metric_namespace" {
 }
 
 variable "backup_account_id" {
-  description = "AWS account ID of a cross-account backup destination (string), or empty when backups stay in the account. Non-empty archives the Access Analyzer findings for that account's expected access to KMS keys and snapshots, so they do not re-fire forever."
+  description = "AWS account ID of a cross-account backup destination (string), or null when backups stay in the account. A value archives the Access Analyzer findings for that account's expected access to KMS keys and snapshots, so they do not re-fire forever."
   type        = string
-  default     = ""
-  nullable    = false
+  default     = null
 
   validation {
-    condition     = var.backup_account_id == "" || can(regex("^[0-9]{12}$", var.backup_account_id))
-    error_message = "backup_account_id must be a 12-digit AWS account ID or empty."
+    condition     = var.backup_account_id == null || can(regex("^[0-9]{12}$", coalesce(var.backup_account_id, "-")))
+    error_message = "backup_account_id must be a 12-digit AWS account ID or null."
   }
 }

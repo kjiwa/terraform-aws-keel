@@ -12,7 +12,7 @@ resource "aws_accessanalyzer_analyzer" "account" {
 # access to a KMS key, and the transient share of each snapshot during a
 # cross-account copy. Scoped to that principal, so any other account still fires.
 resource "aws_accessanalyzer_archive_rule" "backup_account_cmk" {
-  count         = var.backup_account_id != "" ? 1 : 0
+  count         = var.backup_account_id != null ? 1 : 0
   analyzer_name = aws_accessanalyzer_analyzer.account.analyzer_name
   rule_name     = "expected-backup-account-access"
 

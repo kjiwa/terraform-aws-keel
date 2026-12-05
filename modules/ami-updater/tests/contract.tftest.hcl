@@ -202,3 +202,33 @@ run "failures_are_alarmed" {
     error_message = "A failed run must notify the topic, since the age alarm cannot see a failing updater."
   }
 }
+
+run "ssm_parameter_names_start_with_a_slash" {
+  command = plan
+  variables {
+    ssm_parameters = { arm64 = "aws/service/ami", x86_64 = "/aws/service/ami" }
+  }
+
+  expect_failures = [var.ssm_parameters]
+}
+
+run "log_group_retention_follows_the_input" {
+  command = plan
+  variables {
+    log_group_retention_days = 90
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_group.this.retention_in_days == 90
+    error_message = "The log group must keep logs for log_group_retention_days."
+  }
+}
+
+run "log_group_retention_must_be_a_supported_value" {
+  command = plan
+  variables {
+    log_group_retention_days = 31
+  }
+
+  expect_failures = [var.log_group_retention_days]
+}

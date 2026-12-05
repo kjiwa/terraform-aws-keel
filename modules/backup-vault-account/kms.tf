@@ -1,8 +1,65 @@
 data "aws_caller_identity" "current" {}
+data "aws_partition" "current" {}
 
 locals {
-  source_root  = "arn:aws:iam::${var.source_account_id}:root"
+  arn_prefix   = "arn:${data.aws_partition.current.partition}"
+  source_root  = "${local.arn_prefix}:iam::${var.source_account_id}:root"
   kms_key_name = coalesce(var.kms_key_name, var.vault_name)
+
+  vault_reader_enabled = var.vault_reader_source_role_name != null
+}
+
+data "aws_iam_policy_document" "backup_replica_kms" {
+  statement {
+    sid       = "RootFullAccess"
+    effect    = "Allow"
+    actions   = ["kms:*"]
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = ["${local.arn_prefix}:iam::${data.aws_caller_identity.current.account_id}:root"]
+    }
+  }
+
+  # Data-key actions only, never kms:*: the source account must not be able to
+  # schedule this key for deletion, which would crypto-shred the off-site
+  # copies from the account they exist to survive. Spelled out because the
+  # source key policy on the other side must list the same actions; the
+  # service rejects wildcards there.
+  statement {
+    sid    = "SourceAccountCopyIn"
+    effect = "Allow"
+    actions = [
+      "kms:Encrypt",
+      "kms:Decrypt",
+      "kms:ReEncryptFrom",
+      "kms:ReEncryptTo",
+      "kms:GenerateDataKey",
+      "kms:GenerateDataKeyWithoutPlaintext",
+      "kms:DescribeKey",
+    ]
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = [local.source_root]
+    }
+  }
+
+  statement {
+    sid       = "SourceAccountCreateGrant"
+    effect    = "Allow"
+    actions   = ["kms:CreateGrant"]
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = [local.source_root]
+    }
+    condition {
+      test     = "Bool"
+      variable = "kms:GrantIsForAWSResource"
+      values   = ["true"]
+    }
+  }
 }
 
 # A cross-account destination vault cannot use the default vault: the
@@ -18,50 +75,7 @@ resource "aws_kms_key" "backup_replica" {
   enable_key_rotation     = true
   deletion_window_in_days = 30
 
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid       = "RootFullAccess"
-        Effect    = "Allow"
-        Principal = { AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root" }
-        Action    = "kms:*"
-        Resource  = "*"
-      },
-      # Data-key actions only, never kms:*: the source account must not be able to
-      # schedule this key for deletion, which would crypto-shred the off-site
-      # copies from the account they exist to survive. Spelled out because the
-      # source key policy on the other side must list the same actions; the
-      # service rejects wildcards there.
-      {
-        Sid       = "SourceAccountCopyIn"
-        Effect    = "Allow"
-        Principal = { AWS = local.source_root }
-        Action = [
-          "kms:Encrypt",
-          "kms:Decrypt",
-          "kms:ReEncryptFrom",
-          "kms:ReEncryptTo",
-          "kms:GenerateDataKey",
-          "kms:GenerateDataKeyWithoutPlaintext",
-          "kms:DescribeKey",
-        ]
-        Resource = "*"
-      },
-      {
-        Sid       = "SourceAccountCreateGrant"
-        Effect    = "Allow"
-        Principal = { AWS = local.source_root }
-        Action    = "kms:CreateGrant"
-        Resource  = "*"
-        Condition = {
-          Bool = {
-            "kms:GrantIsForAWSResource" = "true"
-          }
-        }
-      },
-    ]
-  })
+  policy = data.aws_iam_policy_document.backup_replica_kms.json
 
   tags = {
     Name = local.kms_key_name

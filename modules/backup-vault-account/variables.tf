@@ -19,7 +19,7 @@ variable "vault_name" {
 }
 
 variable "source_account_id" {
-  description = "AWS account ID of the workload account whose backups are copied here (string). It is granted backup:CopyIntoBackupVault on the vault and data-key access to the vault's key (Encrypt, Decrypt, ReEncrypt, GenerateDataKey, DescribeKey, CreateGrant), and nothing else: it can write and read copies here but cannot delete them or administer the key."
+  description = "AWS account ID of the workload account whose backups are copied here (string). It is granted backup:CopyIntoBackupVault on the vault and data-key access to the vault's key (Encrypt, Decrypt, ReEncrypt, GenerateDataKey, DescribeKey, CreateGrant), and nothing else: it can write copies here but cannot read, delete or enumerate them."
   type        = string
 
   validation {
@@ -77,33 +77,7 @@ variable "vault_reader_source_role_path" {
 }
 
 variable "vault_lock" {
-  description = <<-EOT
-    Vault Lock (WORM) on the destination vault (object). It makes the isolation
-    hold against a compromised principal in this account, not only against the
-    source account. mode picks the flavour:
-
-      none       - vault policy only: the source account can copy in, not
-                   delete. Do not lock a vault whose copy pipeline has not been
-                   proven end to end.
-      governance - WORM, removable by a principal in this account holding
-                   backup:DeleteBackupVaultLockConfiguration. Paired with an SCP
-                   that denies that permission to every principal in the
-                   account, it cannot be removed from inside the account:
-                   reversing it means detaching the SCP from the management
-                   account first. That gives compliance-grade protection while
-                   keeping a way back that does not wait out retention. Setting
-                   mode back to none then fails with AccessDenied until the SCP
-                   is detached, which is the control working.
-      compliance - irreversible once changeable_for_days elapses. Nobody, not
-                   AWS Support, can then delete the vault or its recovery
-                   points until retention expires.
-
-    min_retention_days and max_retention_days bound the retention a copy may
-    ask for; a copy outside the range is rejected. A copy job with no lifecycle
-    means infinite retention, which exceeds the maximum, so an ad-hoc
-    start-copy-job must pass a lifecycle. changeable_for_days is the compliance
-    cooling-off window (at least 3) and is ignored in governance mode.
-  EOT
+  description = "Vault Lock (WORM) on the destination vault (object): mode is none, governance or compliance; min_retention_days and max_retention_days bound the retention a copy may ask for; changeable_for_days is the compliance cooling-off window. See the README for the modes."
   type = object({
     mode                = optional(string, "none")
     min_retention_days  = optional(number, 7)

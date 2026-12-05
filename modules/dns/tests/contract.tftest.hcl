@@ -4,18 +4,9 @@ mock_provider "aws" {
       account_id = "123456789012"
     }
   }
-  mock_data "aws_iam_policy_document" {
+  mock_data "aws_partition" {
     defaults = {
-      json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
-    }
-  }
-}
-
-mock_provider "aws" {
-  alias = "us_east_1"
-  mock_data "aws_caller_identity" {
-    defaults = {
-      account_id = "123456789012"
+      partition = "aws"
     }
   }
   mock_data "aws_iam_policy_document" {
@@ -36,11 +27,6 @@ variables {
 run "zones_per_domain_with_prefixed_names" {
   command = plan
 
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
-
   assert {
     condition     = toset(keys(aws_route53_zone.this)) == toset(["example.org", "example.net"])
     error_message = "There must be one zone per domains key."
@@ -54,11 +40,6 @@ run "zones_per_domain_with_prefixed_names" {
 
 run "dnssec_only_for_flagged_domains" {
   command = plan
-
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
 
   assert {
     condition     = toset(keys(aws_kms_key.dnssec)) == toset(["example.org"])
@@ -79,11 +60,6 @@ run "dnssec_only_for_flagged_domains" {
 run "dnssec_off_by_default" {
   command = plan
 
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
-
   variables {
     domains = {
       "example.org" = {}
@@ -99,11 +75,6 @@ run "dnssec_off_by_default" {
 run "key_deletion_window_default" {
   command = plan
 
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
-
   assert {
     condition     = aws_kms_key.dnssec["example.org"].deletion_window_in_days == 30
     error_message = "The DNSSEC key deletion window must default to 30 days."
@@ -112,11 +83,6 @@ run "key_deletion_window_default" {
 
 run "key_deletion_window_override" {
   command = plan
-
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
 
   variables {
     dnssec_key_deletion_window_days = 7
@@ -130,11 +96,6 @@ run "key_deletion_window_override" {
 
 run "records_land_in_their_zone" {
   command = plan
-
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
 
   variables {
     records = {
@@ -168,11 +129,6 @@ run "records_land_in_their_zone" {
 run "no_records_by_default" {
   command = plan
 
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
-
   assert {
     condition     = length(aws_route53_record.this) == 0
     error_message = "No records may be created unless records is set."
@@ -181,11 +137,6 @@ run "no_records_by_default" {
 
 run "rejects_record_in_unknown_zone" {
   command = plan
-
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
 
   variables {
     records = {
@@ -204,11 +155,6 @@ run "rejects_record_in_unknown_zone" {
 run "rejects_apex_ns_record" {
   command = plan
 
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
-
   variables {
     records = {
       apex_ns = {
@@ -226,11 +172,6 @@ run "rejects_apex_ns_record" {
 run "rejects_apex_soa_record" {
   command = plan
 
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
-
   variables {
     records = {
       apex_soa = {
@@ -247,11 +188,6 @@ run "rejects_apex_soa_record" {
 
 run "allows_delegation_ns_below_the_apex" {
   command = plan
-
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
 
   variables {
     records = {
@@ -273,11 +209,6 @@ run "allows_delegation_ns_below_the_apex" {
 run "rejects_bad_prefix" {
   command = plan
 
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
-
   variables {
     name_prefix = ""
   }
@@ -287,11 +218,6 @@ run "rejects_bad_prefix" {
 
 run "rejects_bad_deletion_window" {
   command = plan
-
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
 
   variables {
     dnssec_key_deletion_window_days = 3

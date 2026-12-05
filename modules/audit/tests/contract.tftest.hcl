@@ -4,6 +4,11 @@ mock_provider "aws" {
       account_id = "123456789012"
     }
   }
+  mock_data "aws_partition" {
+    defaults = {
+      partition = "aws"
+    }
+  }
   mock_data "aws_region" {
     defaults = {
       region = "us-east-1"
@@ -362,5 +367,36 @@ run "password_policy_off" {
   assert {
     condition     = length(aws_iam_account_password_policy.strict) == 0
     error_message = "password_policy_enabled = false must create no password policy."
+  }
+}
+
+run "no_backup_account_creates_no_archive_rule" {
+  command = plan
+
+  assert {
+    condition     = length(aws_accessanalyzer_archive_rule.backup_account_cmk) == 0
+    error_message = "Without a backup account no archive rule may exist."
+  }
+}
+
+run "key_policy_grants_root_cloudtrail_and_logs" {
+  command = plan
+
+  assert {
+    condition     = [for s in data.aws_iam_policy_document.audit_kms.statement : s.sid] == ["RootFullAccess", "AllowCloudTrailEncrypt", "AllowCloudTrailDescribeKey", "AllowCloudWatchLogs"]
+    error_message = "The key policy must carry the four audited statements in order."
+  }
+
+  assert {
+    condition     = one(one([for s in data.aws_iam_policy_document.audit_kms.statement : s if s.sid == "RootFullAccess"]).principals).identifiers == toset(["arn:aws:iam::123456789012:root"])
+    error_message = "Root of the account must hold full access."
+  }
+
+  assert {
+    condition = length([
+      for c in one([for s in data.aws_iam_policy_document.audit_kms.statement : s if s.sid == "AllowCloudTrailEncrypt"]).condition : c
+      if c.variable == "aws:SourceArn" && contains(c.values, "arn:aws:cloudtrail:us-east-1:123456789012:trail/demo-app")
+    ]) == 1
+    error_message = "CloudTrail encryption must be scoped to this trail."
   }
 }

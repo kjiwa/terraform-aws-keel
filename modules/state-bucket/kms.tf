@@ -1,4 +1,22 @@
 data "aws_caller_identity" "current" {}
+data "aws_partition" "current" {}
+
+locals {
+  arn_prefix = "arn:${data.aws_partition.current.partition}"
+}
+
+data "aws_iam_policy_document" "bucket_kms" {
+  statement {
+    sid       = "RootFullAccess"
+    effect    = "Allow"
+    actions   = ["kms:*"]
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = ["${local.arn_prefix}:iam::${data.aws_caller_identity.current.account_id}:root"]
+    }
+  }
+}
 
 resource "aws_kms_key" "this" {
   count                   = var.kms_encryption_enabled ? 1 : 0
@@ -6,18 +24,7 @@ resource "aws_kms_key" "this" {
   enable_key_rotation     = true
   deletion_window_in_days = 30
 
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid       = "RootFullAccess"
-        Effect    = "Allow"
-        Principal = { AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root" }
-        Action    = "kms:*"
-        Resource  = "*"
-      }
-    ]
-  })
+  policy = data.aws_iam_policy_document.bucket_kms.json
 
   tags = {
     Name = var.bucket_name

@@ -2,6 +2,22 @@
 
 Encrypted gp3 EBS data volume with `prevent_destroy`, and one AWS Backup plan that covers it and any extra resources: local vault, optional cross-region replica vault, or cross-account copy into a vault from `backup-vault-account`. `vault_kms` selects the AWS-managed or a customer-managed key for the vaults. The replica vault uses the provider's per-resource `region`, so no provider alias is needed.
 
+## Backup
+
+`backup` configures one AWS Backup plan for the volume and any extra resources.
+
+| Field | Meaning |
+| ----- | ------- |
+| `mode` | `local` (daily recovery points in this account and region), `cross_region` (also copy each to a vault this module creates in `backup_region`), `cross_account` (also copy each to a vault another account owns, named by `account_id` and `dest_vault_name`), or `disabled`. |
+| `schedule` | Cron or rate expression for the plan. |
+| `retention_days` | Days the local vault keeps a recovery point. |
+| `remote_retention_days` | Days the off-site copy is kept; 0 means the same as `retention_days`. |
+| `account_id` | 12-digit destination account, required for `cross_account`. |
+| `dest_vault_name` | Destination vault name for `cross_account`; null uses `<name_prefix>-backup`. The destination ARN is constructed from it, so the name must match the backup account's vault. |
+
+Only `cross_account` yields a copy this account cannot delete. It also needs a customer-managed key on the volume, because `aws/ebs` cannot be shared with another account.
+
+The customer-managed keys and vaults carry `prevent_destroy`, so a change that would remove one (leaving `cross_account`, or disabling backups) fails the plan. To retire one, delete the vault's recovery points and detach the volume from the key, remove the lifecycle block, and apply.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -32,8 +48,10 @@ Encrypted gp3 EBS data volume with `prevent_destroy`, and one AWS Backup plan th
 | [aws_caller_identity.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/caller_identity) | data source |
 | [aws_iam_policy_document.backup_assume](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_iam_policy_document.backup_key](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
+| [aws_iam_policy_document.backup_replica_key](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_iam_policy_document.backup_vault](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_iam_policy_document.data_key](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
+| [aws_partition.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/partition) | data source |
 
 ## Inputs
 
@@ -41,9 +59,10 @@ Encrypted gp3 EBS data volume with `prevent_destroy`, and one AWS Backup plan th
 | ---- | ----------- | ---- | ------- | :------: |
 | az | Availability zone for the EBS volume (string). Must match the instance AZ. | `string` | n/a | yes |
 | name\_prefix | Prefix for the names of the vault, plan, selection, role and keys this module creates (string, lowercase letters, digits and hyphens). | `string` | n/a | yes |
-| backup | Backup of the volume and any extra resources through one AWS Backup plan (object).    mode                  local (daily recovery points in this account and                         region), cross\_region (also copy each to a vault                         this module creates in backup\_region),                         cross\_account (also copy each to a vault another                         account owns, named by account\_id and                         dest\_vault\_name), or disabled.   schedule              Cron or rate expression for the plan.   retention\_days        Days the local vault keeps a recovery point.   remote\_retention\_days Days the off-site copy is kept; 0 means the same                         as retention\_days.   account\_id            12-digit destination account, required for                         cross\_account.   dest\_vault\_name       Destination vault name for cross\_account; null                         uses <name\_prefix>-backup. The destination ARN is                         constructed from it, so the name must match the                         backup account's vault.  Only cross\_account yields a copy this account cannot delete. It also needs a customer-managed key on the volume, because aws/ebs cannot be shared with another account.  The customer-managed keys and vaults carry prevent\_destroy, so a change that would remove one (leaving cross\_account, or disabling backups) fails the plan. To retire one, delete the vault's recovery points and detach the volume from the key, remove the lifecycle block, and apply. | ```object({ mode = optional(string, "local") schedule = optional(string, "cron(0 3 * * ? *)") retention_days = optional(number, 7) remote_retention_days = optional(number, 0) account_id = optional(string, "") dest_vault_name = optional(string) })``` | `{}` | no |
+| backup | Backup of the volume and any extra resources through one AWS Backup plan (object): mode, schedule, retention\_days, remote\_retention\_days, account\_id and dest\_vault\_name. See the README for each field. | ```object({ mode = optional(string, "local") schedule = optional(string, "cron(0 3 * * ? *)") retention_days = optional(number, 7) remote_retention_days = optional(number, 0) account_id = optional(string) dest_vault_name = optional(string) })``` | `{}` | no |
 | backup\_region | Region of the off-site copy (string). The replica vault is created there under cross\_region, and the destination vault ARN is built from it under cross\_account, so it must match the backup account's region. Required for cross\_region and cross\_account, unused for local and disabled. | `string` | `null` | no |
-| extra\_backup\_resource\_arns | ARNs of further resources for the backup selection (list of string), such as an S3 media bucket. The volume is always selected. | `list(string)` | `[]` | no |
+| extra\_backup\_resource\_arns | ARNs of further resources for the backup selection (list of string), such as an S3 media bucket. The volume is always selected. S3 ARNs need s3\_recovery\_enabled. | `list(string)` | `[]` | no |
+| s3\_recovery\_enabled | Attach the AWS Backup S3 backup and restore policies to the backup role (bool), for recovery points of S3 buckets. EBS-only deployments leave this off. | `bool` | `false` | no |
 | size\_gib | Size of the EBS data volume in GiB (number, gp3). Raising it is an in-place ModifyVolume; lowering it is not supported by EBS. | `number` | `8` | no |
 | snapshot\_id | EC2 snapshot ID to create the volume from (string), or null. First apply only: snapshot\_id is ForceNew and the volume carries prevent\_destroy, so setting it on a live volume plans a replace that errors instead of adopting the volume. For rebuilding an environment from a disaster-recovery snapshot. | `string` | `null` | no |
 | vault\_kms | Encryption of the local and replica vaults (string): aws\_managed uses the AWS-managed aws/backup key at no cost; cmk creates a customer-managed key per vault at about $1 per month each. EBS recovery points are encrypted by the volume's key either way, so aws\_managed suffices for an EBS-only plan; S3 resources in extra\_backup\_resource\_arns need cmk to be copied cross-account. A vault's key cannot change after creation, so match the existing vault. | `string` | `"aws_managed"` | no |

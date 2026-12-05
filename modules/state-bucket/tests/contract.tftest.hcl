@@ -4,6 +4,11 @@ mock_provider "aws" {
       account_id = "123456789012"
     }
   }
+  mock_data "aws_partition" {
+    defaults = {
+      partition = "aws"
+    }
+  }
   mock_resource "aws_kms_key" {
     defaults = {
       arn = "arn:aws:kms:us-east-1:123456789012:key/demo"
@@ -72,9 +77,9 @@ run "default_encryption_is_kms" {
 
   assert {
     condition = (
-      length(jsondecode(one(aws_kms_key.this).policy).Statement) == 1
-      && jsondecode(one(aws_kms_key.this).policy).Statement[0].Sid == "RootFullAccess"
-      && jsondecode(one(aws_kms_key.this).policy).Statement[0].Principal.AWS == "arn:aws:iam::123456789012:root"
+      length(data.aws_iam_policy_document.bucket_kms.statement) == 1
+      && one(data.aws_iam_policy_document.bucket_kms.statement).sid == "RootFullAccess"
+      && one(one(data.aws_iam_policy_document.bucket_kms.statement).principals).identifiers == toset(["arn:aws:iam::123456789012:root"])
     )
     error_message = "The key policy must be the single root delegation statement for this account."
   }
