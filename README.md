@@ -16,23 +16,18 @@ Shared Terraform modules and scripts for single-instance AWS apps: audit, finops
 
 ## Usage
 
-Pin every module to a release tag with a literal `ref`:
+Pin every module to a release: the tag's commit SHA in `ref`, with the tag in a trailing comment.
 
 ```hcl
 module "dns" {
-  source = "github.com/kjiwa/terraform-aws-keel//modules/dns?ref=v0.3.0"
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/dns?ref=<release commit SHA>" # vX.Y.Z
 
   name_prefix = "example"
   domains     = { "example.com" = { dnssec = true } }
-
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
 }
 ```
 
-A literal ref lets Dependabot propose bumps. Each module README lists its inputs, outputs, and version requirements; the dns module also needs the `aws.us_east_1` provider alias shown above.
+Each module README lists its inputs, outputs, and version requirements.
 
 ## Versioning
 
@@ -41,13 +36,12 @@ Releases follow semantic versioning. Before 1.0, a minor release may change inpu
 ## Testing
 
 ```sh
-terraform -chdir=modules/finops init -backend=false
-terraform -chdir=modules/finops test
+sh scripts/ci-modules.sh
 sh scripts/tests/run.sh
 pip install -r requirements-dev.txt && pytest
 pre-commit run --all-files
 ```
 
-`scripts/tf.sh` runs Terraform for one root and one config directory (see its header), and `scripts/common.sh` holds the shared shell helpers it sources.
+`scripts/tf.sh` runs Terraform for one root and one config directory (see its header), `scripts/ci-modules.sh` runs init, validate and test for every module, and `scripts/common.sh` holds the shared shell helpers they source.
 
 The module tests use mocked providers and need no AWS credentials. `scripts/docs.sh` regenerates the module READMEs between their terraform-docs markers.
