@@ -34,6 +34,7 @@ resource "aws_lambda_function" "this" {
       PREFERENCES         = jsonencode({ for key, value in var.refresh_preferences : key => value if key != "alarm_names" })
       ALARM_NAMES         = jsonencode(var.refresh_preferences.alarm_names)
       DRY_RUN             = tostring(var.dry_run)
+      METRIC_NAMESPACE    = local.metric_namespace
     }
   }
 

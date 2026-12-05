@@ -14,7 +14,12 @@ import datetime
 import json
 import os
 
-NAMESPACE = "AmiUpdater"
+# botocore's defaults (60 s connect, 60 s read) let one stalled call outlast the function's 120 s timeout.
+BOTO_TIMEOUTS = {
+    "connect_timeout": 3,
+    "read_timeout": 8,
+    "retries": {"max_attempts": 2, "mode": "standard"},
+}
 METRIC = "AmiAgeDays"
 LIVE_STATES = {"InService", "Pending", "Pending:Wait", "Pending:Proceed"}
 REFRESHING = {"Pending", "InProgress", "Cancelling", "RollbackInProgress", "Baking"}
@@ -31,6 +36,7 @@ class Config:
     preferences: dict
     alarm_names: list
     dry_run: bool
+    namespace: str
 
     @classmethod
     def from_env(cls, env):
@@ -43,6 +49,7 @@ class Config:
             preferences=json.loads(env["PREFERENCES"]),
             alarm_names=json.loads(env["ALARM_NAMES"]),
             dry_run=env["DRY_RUN"] == "true",
+            namespace=env["METRIC_NAMESPACE"],
         )
 
 
@@ -134,7 +141,7 @@ def _publish_age(cloudwatch, config, ages):
     if not ages:
         return
     cloudwatch.put_metric_data(
-        Namespace=NAMESPACE,
+        Namespace=config.namespace,
         MetricData=[
             {
                 "MetricName": METRIC,
@@ -148,6 +155,28 @@ def _publish_age(cloudwatch, config, ages):
     )
 
 
+def _due_image(config, ec2, ssm, now, arch, image):
+    """The SSM parameter's image when it differs from image and has been out for min_age_hours, else None."""
+    target = ssm.get_parameter(Name=config.ssm_parameters[arch])["Parameter"]["Value"]
+    released = _image_ages(ec2, [target], now).get(target)
+    if (
+        target != image
+        and released is not None
+        and released >= datetime.timedelta(hours=config.min_age_hours)
+    ):
+        return target
+    return None
+
+
+def _write_version(ec2, template_id, version, target):
+    response = ec2.create_launch_template_version(
+        LaunchTemplateId=template_id,
+        SourceVersion=str(version),
+        LaunchTemplateData={"ImageId": target},
+    )
+    return response["LaunchTemplateVersion"]["VersionNumber"]
+
+
 def _write_versions(config, ec2, ssm, now):
     """Returns the latest (version, image) per template, the versions written per architecture, and the architectures a dry run would write."""
     latest = {}
@@ -155,24 +184,12 @@ def _write_versions(config, ec2, ssm, now):
     planned = []
     for arch, template_id in config.launch_template_ids.items():
         version, image = _latest(ec2, template_id)
-        target = ssm.get_parameter(Name=config.ssm_parameters[arch])["Parameter"][
-            "Value"
-        ]
-        released = _image_ages(ec2, [target], now).get(target)
-        if (
-            target != image
-            and released is not None
-            and released >= datetime.timedelta(hours=config.min_age_hours)
-        ):
+        target = _due_image(config, ec2, ssm, now, arch, image)
+        if target is not None:
             if config.dry_run:
                 planned.append(arch)
             else:
-                response = ec2.create_launch_template_version(
-                    LaunchTemplateId=template_id,
-                    SourceVersion=str(version),
-                    LaunchTemplateData={"ImageId": target},
-                )
-                version = response["LaunchTemplateVersion"]["VersionNumber"]
+                version = _write_version(ec2, template_id, version, target)
                 written[arch] = version
             image = target
         latest[template_id] = (version, image)
@@ -227,6 +244,20 @@ def _check_templates(config, group):
         )
 
 
+def _refresh(config, autoscaling, instance_images, ages, latest):
+    """None when no refresh is needed, "dry-run" on a dry run, else the refresh id."""
+    targets = {image for _, image in latest.values()}
+    if not _needs_refresh(config, instance_images, ages, targets):
+        return None
+    if config.dry_run:
+        return "dry-run"
+    return autoscaling.start_instance_refresh(
+        AutoScalingGroupName=config.asg_name,
+        Strategy="Rolling",
+        Preferences=_refresh_preferences(config.preferences),
+    )["InstanceRefreshId"]
+
+
 def run(config, ec2, autoscaling, ssm, cloudwatch, now):
     group = autoscaling.describe_auto_scaling_groups(
         AutoScalingGroupNames=[config.asg_name]
@@ -245,18 +276,7 @@ def run(config, ec2, autoscaling, ssm, cloudwatch, now):
     if pins and not config.dry_run:
         autoscaling.update_auto_scaling_group(**_group_update(group, pins))
 
-    refresh = None
-    if _needs_refresh(
-        config, instance_images, ages, {image for _, image in latest.values()}
-    ):
-        if config.dry_run:
-            refresh = "dry-run"
-        else:
-            refresh = autoscaling.start_instance_refresh(
-                AutoScalingGroupName=config.asg_name,
-                Strategy="Rolling",
-                Preferences=_refresh_preferences(config.preferences),
-            )["InstanceRefreshId"]
+    refresh = _refresh(config, autoscaling, instance_images, ages, latest)
 
     return {
         "dry_run": config.dry_run,
@@ -269,13 +289,15 @@ def run(config, ec2, autoscaling, ssm, cloudwatch, now):
 
 def handler(event, context):
     import boto3
+    from botocore.config import Config as BotoConfig
 
+    boto_config = BotoConfig(**BOTO_TIMEOUTS)
     result = run(
         Config.from_env(os.environ),
-        boto3.client("ec2"),
-        boto3.client("autoscaling"),
-        boto3.client("ssm"),
-        boto3.client("cloudwatch"),
+        boto3.client("ec2", config=boto_config),
+        boto3.client("autoscaling", config=boto_config),
+        boto3.client("ssm", config=boto_config),
+        boto3.client("cloudwatch", config=boto_config),
         datetime.datetime.now(datetime.UTC),
     )
     print(json.dumps(result))

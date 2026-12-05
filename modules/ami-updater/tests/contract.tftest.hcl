@@ -90,6 +90,7 @@ run "alarm_watches_the_oldest_running_image" {
   assert {
     condition = (
       aws_cloudwatch_metric_alarm.age.namespace == "AmiUpdater"
+      && aws_lambda_function.this.environment[0].variables.METRIC_NAMESPACE == aws_cloudwatch_metric_alarm.age.namespace
       && aws_cloudwatch_metric_alarm.age.metric_name == "AmiAgeDays"
       && aws_cloudwatch_metric_alarm.age.dimensions["AutoScalingGroupName"] == "demo-asg"
       && aws_cloudwatch_metric_alarm.age.threshold == 21

@@ -1,5 +1,7 @@
 import datetime
 import json
+import sys
+import types
 
 import ami_updater
 import pytest
@@ -30,6 +32,7 @@ def config(**overrides):
         },
         "alarm_names": [],
         "dry_run": False,
+        "namespace": "Test/Namespace",
     }
     values.update(overrides)
     return ami_updater.Config(**values)
@@ -402,7 +405,7 @@ def test_publishes_the_oldest_running_image_age():
     ec2 = FakeEc2(OLD, created=created, instances={"i-1": "ami-a", "i-2": "ami-b"})
     _, _, _, cloudwatch = run(ec2=ec2, autoscaling=FakeAutoscaling(["i-1", "i-2"]))
     (call,) = cloudwatch.metrics
-    assert call["Namespace"] == "AmiUpdater"
+    assert call["Namespace"] == config().namespace
     (datum,) = call["MetricData"]
     assert datum["MetricName"] == "AmiAgeDays" and datum["Dimensions"] == [
         {"Name": "AutoScalingGroupName", "Value": ASG}
@@ -459,6 +462,7 @@ def test_config_reads_the_environment():
         ),
         "ALARM_NAMES": json.dumps(["a"]),
         "DRY_RUN": "true",
+        "METRIC_NAMESPACE": "Test/Namespace",
     }
     cfg = ami_updater.Config.from_env(env)
     assert (
@@ -468,6 +472,52 @@ def test_config_reads_the_environment():
         and cfg.alarm_names == ["a"]
     )
     assert cfg.preferences["instance_warmup"] is None
+    assert cfg.namespace == "Test/Namespace"
+
+
+def test_handler_bounds_every_client_with_one_botocore_config(monkeypatch):
+    built = []
+    clients = {}
+
+    def fake_config(**settings):
+        built.append(settings)
+        return object()
+
+    def fake_client(name, **kwargs):
+        clients[name] = kwargs
+        return object()
+
+    monkeypatch.setitem(sys.modules, "boto3", types.SimpleNamespace(client=fake_client))
+    monkeypatch.setitem(sys.modules, "botocore", types.ModuleType("botocore"))
+    monkeypatch.setitem(
+        sys.modules, "botocore.config", types.SimpleNamespace(Config=fake_config)
+    )
+    monkeypatch.setattr(ami_updater, "run", lambda *args: {})
+    for key, value in {
+        "ASG_NAME": ASG,
+        "LAUNCH_TEMPLATE_IDS": json.dumps(LT),
+        "SSM_PARAMETERS": json.dumps(PARAMETERS),
+        "MIN_AGE_HOURS": "24",
+        "MAX_AGE_DAYS": "14",
+        "PREFERENCES": json.dumps({}),
+        "ALARM_NAMES": json.dumps([]),
+        "DRY_RUN": "false",
+        "METRIC_NAMESPACE": "Test/Namespace",
+    }.items():
+        monkeypatch.setenv(key, value)
+
+    ami_updater.handler({}, None)
+
+    assert built == [
+        {
+            "connect_timeout": 3,
+            "read_timeout": 8,
+            "retries": {"max_attempts": 2, "mode": "standard"},
+        }
+    ]
+    assert set(clients) == {"ec2", "autoscaling", "ssm", "cloudwatch"}
+    configs = {kwargs["config"] for kwargs in clients.values()}
+    assert len(configs) == 1
 
 
 def test_a_deregistered_running_image_is_skipped_and_the_rest_still_counts():
