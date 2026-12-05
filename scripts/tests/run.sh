@@ -9,7 +9,7 @@ main() {
   )"
   _main_failed=0
   for _main_test in "$_main_dir"/test_*.sh; do
-    echo "== $(basename "$_main_test")"
+    printf '%s\n' "== $(basename "$_main_test")"
     sh "$_main_test" || _main_failed=1
   done
   return "$_main_failed"

@@ -6,7 +6,7 @@ FAILURES=0
 
 assert_eq() {
   if [ "$2" != "$3" ]; then
-    echo "FAIL: $1: expected '$2', got '$3'" >&2
+    printf '%s\n' "FAIL: $1: expected '$2', got '$3'" >&2
     FAILURES=$((FAILURES + 1))
   fi
 }

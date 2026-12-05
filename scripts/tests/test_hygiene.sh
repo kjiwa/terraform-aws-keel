@@ -19,8 +19,10 @@ check_line() {
   assert_status "$1" "$2" sh "$HYGIENE" "$_check_file"
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/test_hygiene.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 check_line "clean text" 0 "terraform apply with var.account_id"
 check_line "account id" 1 "account $(printf '%s%s' 9876 54321098) here"
