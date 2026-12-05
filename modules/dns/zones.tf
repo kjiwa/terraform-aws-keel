@@ -5,4 +5,8 @@ resource "aws_route53_zone" "this" {
   tags = {
     Name = "${var.name_prefix}-${each.key}"
   }
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }

@@ -3,14 +3,10 @@ repos:
     rev: v1.109.5
     hooks:
       - id: terraform_fmt
-      # modules/dns declares configuration_aliases, which cannot bind when a
-      # module is validated standalone (hashicorp/terraform#28490);
-      # its terraform test loads the full configuration instead.
       - id: terraform_validate
         # Re-init once when a cached provider no longer matches the lock file.
         args:
           - --hook-config=--retry-once-with-cleanup=true
-        exclude: ^modules/dns/
       - id: terraform_tflint
         args:
           - --args=--config=__GIT_WORKING_DIR__/.tflint.hcl
@@ -25,6 +21,12 @@ repos:
     rev: v1.7.12
     hooks:
       - id: actionlint
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10 # v0.17.6
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
 
   - repo: local
     hooks:

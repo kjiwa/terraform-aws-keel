@@ -11,12 +11,11 @@ readonly TF="$TESTS_DIR/../tf.sh"
 # shellcheck source=lib.sh
 . "$TESTS_DIR/lib.sh"
 
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+make_work test_tf
 mkdir -p "$WORK/bin" "$WORK/root" "$WORK/cfg"
 cat >"$WORK/bin/terraform" <<'STUB'
 #!/bin/sh
-echo "$TF_DATA_DIR $*"
+printf '%s\n' "$TF_DATA_DIR $*"
 STUB
 chmod +x "$WORK/bin/terraform"
 : >"$WORK/cfg/terraform.tfvars"

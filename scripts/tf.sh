@@ -19,8 +19,12 @@ readonly SCRIPT_DIR
 # shellcheck source=common.sh
 . "$SCRIPT_DIR/common.sh"
 
+# tf CONFIG_DIR ROOT_DIR ARGS...
 tf() {
-  TF_DATA_DIR="$_main_config_dir/.terraform" terraform -chdir="$_main_root_dir" "$@"
+  _tf_config_dir="$1"
+  _tf_root_dir="$2"
+  shift 2
+  TF_DATA_DIR="$_tf_config_dir/.terraform" terraform -chdir="$_tf_root_dir" "$@"
 }
 
 main() {
@@ -40,18 +44,18 @@ main() {
   case "$_main_cmd" in
   init)
     [ -f "$_main_config_dir/backend.hcl" ] || die "$_main_config_dir/backend.hcl not found"
-    tf init -backend-config="$_main_config_dir/backend.hcl" "$@"
+    tf "$_main_config_dir" "$_main_root_dir" init -backend-config="$_main_config_dir/backend.hcl" "$@"
     ;;
   lock)
-    tf providers lock -platform=darwin_arm64 -platform=darwin_amd64 \
+    tf "$_main_config_dir" "$_main_root_dir" providers lock -platform=darwin_arm64 -platform=darwin_amd64 \
       -platform=linux_amd64 -platform=linux_arm64 "$@"
     ;;
   plan | apply | destroy | refresh | import | console)
     [ -f "$_main_config_dir/terraform.tfvars" ] || die "$_main_config_dir/terraform.tfvars not found"
-    tf "$_main_cmd" -var-file="$_main_config_dir/terraform.tfvars" "$@"
+    tf "$_main_config_dir" "$_main_root_dir" "$_main_cmd" -var-file="$_main_config_dir/terraform.tfvars" "$@"
     ;;
   *)
-    tf "$_main_cmd" "$@"
+    tf "$_main_config_dir" "$_main_root_dir" "$_main_cmd" "$@"
     ;;
   esac
 }

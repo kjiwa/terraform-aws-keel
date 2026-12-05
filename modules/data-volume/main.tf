@@ -1,7 +1,9 @@
 data "aws_caller_identity" "current" {}
+data "aws_partition" "current" {}
 
 locals {
   volume_name = coalesce(var.volume_name, "${var.name_prefix}-data")
+  arn_prefix  = "arn:${data.aws_partition.current.partition}"
 }
 
 # Present only under cross_account: aws/ebs has an immutable policy and cannot
@@ -18,7 +20,7 @@ data "aws_iam_policy_document" "data_key" {
     resources = ["*"]
     principals {
       type        = "AWS"
-      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
+      identifiers = ["${local.arn_prefix}:iam::${data.aws_caller_identity.current.account_id}:root"]
     }
   }
 
@@ -39,7 +41,7 @@ data "aws_iam_policy_document" "data_key" {
     resources = ["*"]
     principals {
       type        = "AWS"
-      identifiers = ["arn:aws:iam::${var.backup.account_id}:root"]
+      identifiers = ["${local.arn_prefix}:iam::${var.backup.account_id}:root"]
     }
   }
 
@@ -53,7 +55,7 @@ data "aws_iam_policy_document" "data_key" {
     resources = ["*"]
     principals {
       type        = "AWS"
-      identifiers = ["arn:aws:iam::${var.backup.account_id}:root"]
+      identifiers = ["${local.arn_prefix}:iam::${var.backup.account_id}:root"]
     }
     condition {
       test     = "Bool"

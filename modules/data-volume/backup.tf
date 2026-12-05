@@ -12,7 +12,7 @@ locals {
   # account.
   backup_copy_vault_arn = (
     local.backup_cross_region ? one(aws_backup_vault.replica[*].arn) :
-    local.backup_cross_account ? "arn:aws:backup:${var.backup_region}:${var.backup.account_id}:backup-vault:${coalesce(var.backup.dest_vault_name, "${var.name_prefix}-backup")}" :
+    local.backup_cross_account ? "${local.arn_prefix}:backup:${var.backup_region}:${var.backup.account_id}:backup-vault:${coalesce(var.backup.dest_vault_name, "${var.name_prefix}-backup")}" :
     null
   )
 
@@ -24,12 +24,16 @@ locals {
 
   # The two S3 policies live at the policy root and the other two under
   # service-role/. A wrong path fails at apply time, not plan time.
-  backup_role_policies = local.backup_enabled ? toset([
-    "arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup",
-    "arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForRestores",
-    "arn:aws:iam::aws:policy/AWSBackupServiceRolePolicyForS3Backup",
-    "arn:aws:iam::aws:policy/AWSBackupServiceRolePolicyForS3Restore",
-  ]) : toset([])
+  backup_role_policies = local.backup_enabled ? toset(concat(
+    [
+      "${local.arn_prefix}:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup",
+      "${local.arn_prefix}:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForRestores",
+    ],
+    var.s3_recovery_enabled ? [
+      "${local.arn_prefix}:iam::aws:policy/AWSBackupServiceRolePolicyForS3Backup",
+      "${local.arn_prefix}:iam::aws:policy/AWSBackupServiceRolePolicyForS3Restore",
+    ] : [],
+  )) : toset([])
 
   # Explicit ARNs rather than tag selection: a tag-based set changes the first
   # time anything else in the account wears the tag.
@@ -49,7 +53,7 @@ data "aws_iam_policy_document" "backup_key" {
     resources = ["*"]
     principals {
       type        = "AWS"
-      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
+      identifiers = ["${local.arn_prefix}:iam::${data.aws_caller_identity.current.account_id}:root"]
     }
   }
 
@@ -72,7 +76,7 @@ data "aws_iam_policy_document" "backup_key" {
       resources = ["*"]
       principals {
         type        = "AWS"
-        identifiers = ["arn:aws:iam::${var.backup.account_id}:root"]
+        identifiers = ["${local.arn_prefix}:iam::${var.backup.account_id}:root"]
       }
     }
   }
@@ -86,7 +90,7 @@ data "aws_iam_policy_document" "backup_key" {
       resources = ["*"]
       principals {
         type        = "AWS"
-        identifiers = ["arn:aws:iam::${var.backup.account_id}:root"]
+        identifiers = ["${local.arn_prefix}:iam::${var.backup.account_id}:root"]
       }
       condition {
         test     = "Bool"
@@ -147,7 +151,7 @@ data "aws_iam_policy_document" "backup_vault" {
     resources = ["*"]
     principals {
       type        = "AWS"
-      identifiers = ["arn:aws:iam::${var.backup.account_id}:root"]
+      identifiers = ["${local.arn_prefix}:iam::${var.backup.account_id}:root"]
     }
   }
 }
@@ -158,6 +162,21 @@ resource "aws_backup_vault_policy" "this" {
   policy            = data.aws_iam_policy_document.backup_vault[0].json
 }
 
+data "aws_iam_policy_document" "backup_replica_key" {
+  count = local.replica_cmk ? 1 : 0
+
+  statement {
+    sid       = "RootFullAccess"
+    effect    = "Allow"
+    actions   = ["kms:*"]
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = ["${local.arn_prefix}:iam::${data.aws_caller_identity.current.account_id}:root"]
+    }
+  }
+}
+
 resource "aws_kms_key" "backup_replica" {
   count  = local.replica_cmk ? 1 : 0
   region = var.backup_region
@@ -166,18 +185,7 @@ resource "aws_kms_key" "backup_replica" {
   enable_key_rotation     = true
   deletion_window_in_days = 30
 
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid       = "RootFullAccess"
-        Effect    = "Allow"
-        Principal = { AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root" }
-        Action    = "kms:*"
-        Resource  = "*"
-      }
-    ]
-  })
+  policy = data.aws_iam_policy_document.backup_replica_key[0].json
 
   tags = {
     Name = "${var.name_prefix}-backup-replica"

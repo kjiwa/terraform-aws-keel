@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.5.0
+
+### Breaking
+
+- dns: the module no longer takes an `aws.us_east_1` provider alias; the DNSSEC key and alias set `region = "us-east-1"` themselves. Remove the `providers` block (or its alias line) from the module call. State written by AWS provider 6.x already records each resource's region, so the plan shows no change; a state last written by an older provider needs `terraform apply -refresh-only` first, as the provider's Enhanced Region Support guide says.
+- dns: hosted zones carry `prevent_destroy`. Removing a domain from `domains` now fails the plan until the zone is removed from state deliberately.
+- audit: `backup_account_id` defaults to `null` instead of `""`. Pass `null` or omit it.
+- data-volume: `backup.account_id` defaults to `null` instead of `""`.
+- data-volume: the two AWS Backup S3 policies attach to the backup role only when the new `s3_recovery_enabled` is true (default false). A consumer whose `extra_backup_resource_arns` names an S3 bucket sets it to true; an S3 ARN without the flag fails validation, at plan when the ARN is known and at apply otherwise. Without the flag the plan detaches the two policies.
+- scripts/common.sh: `resolve_region` returns non-zero when the tfvars file is missing or unreadable instead of printing `us-east-1`. A readable file without `primary_region` still yields `us-east-1`.
+
+### Added
+
+- ami-updater: `log_group_retention_days` (default 30) sets the log group's retention, and `ssm_parameters` values must start with `/`.
+- scripts/ci-modules.sh: runs `init`, `validate` and `test` for every module.
+- CI: a trivy config scan, ruff with the complexity rules, and the one-language check.
+
+### Changed
+
+- ami-updater: the Lambda bounds every AWS call (connect 3 s, read 8 s, two attempts) and reads its metric namespace from `METRIC_NAMESPACE`, which the module sets. The archive provider constraint is a floor (`>= 2.4`).
+- audit, state-bucket, data-volume, backup-vault-account: KMS key policies are built with `aws_iam_policy_document` and ARNs use the provider's partition. Rendered policies are unchanged in the `aws` partition.
+- scripts/rightsize-check.sh: every `aws` call carries connect and read timeouts (3 s, 8 s). The temporary file honours `TMPDIR` and is removed on exit and on INT or TERM; it is still one file.
+- scripts/docs.sh: the terraform-docs download has connect and total timeouts, and a failing checksum command is reported as such instead of as a checksum mismatch.
+- data-volume, backup-vault-account: the multi-line `backup` and `vault_lock` variable descriptions are one line; their detail moved to the module READMEs.
+
+### Fixed
+
+- backup-vault-account: the `source_account_id` description no longer says the source account can read copies.
+- Script tests no longer leak temporary directories on a signal and honour `TMPDIR`.
+
 ## v0.4.0
 
 ### Added

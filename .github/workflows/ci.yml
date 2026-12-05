@@ -14,6 +14,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  one-language:
+    uses: kjiwa/.github/.github/workflows/one-language.yml@a70857f1470e2bede4008c22ae12cd15af819b63 # main
+
   terraform:
     runs-on: ubuntu-latest
     steps:
@@ -26,23 +29,8 @@ jobs:
           terraform_wrapper: false
       - name: terraform fmt
         run: terraform fmt -check -recursive -diff
-      - name: terraform init and validate
-        run: |
-          for module in modules/*/; do
-            module="${module%/}"
-            echo "== $module =="
-            terraform -chdir="$module" init -backend=false -input=false
-            if grep -q configuration_aliases "$module/versions.tf"; then
-              echo "skipping validate: needs a consumer root for provider aliases"
-            else
-              terraform -chdir="$module" validate
-            fi
-          done
-      - name: terraform test
-        run: |
-          for module in modules/*/; do
-            terraform -chdir="${module%/}" test
-          done
+      - name: terraform init, validate and test
+        run: sh scripts/ci-modules.sh
 
   tflint:
     runs-on: ubuntu-latest
@@ -82,6 +70,8 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
       - run: pytest
 
   hygiene:
@@ -92,3 +82,22 @@ jobs:
         run: git ls-files -z -- . ':!LICENSE' | xargs -0 sh scripts/hygiene.sh
       - name: module READMEs are current
         run: sh scripts/docs.sh --check
+
+  trivy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          format: sarif
+          output: trivy.sarif
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          limit-severities-for-sarif: 'true'
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: trivy-sarif
+          path: trivy.sarif

@@ -39,12 +39,12 @@ resource "aws_iam_role" "restore" {
 resource "aws_iam_role_policy_attachment" "restore" {
   for_each = toset(concat(
     [
-      "arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup",
-      "arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForRestores",
+      "${local.arn_prefix}:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup",
+      "${local.arn_prefix}:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForRestores",
     ],
     var.s3_recovery_enabled ? [
-      "arn:aws:iam::aws:policy/AWSBackupServiceRolePolicyForS3Backup",
-      "arn:aws:iam::aws:policy/AWSBackupServiceRolePolicyForS3Restore",
+      "${local.arn_prefix}:iam::aws:policy/AWSBackupServiceRolePolicyForS3Backup",
+      "${local.arn_prefix}:iam::aws:policy/AWSBackupServiceRolePolicyForS3Restore",
     ] : [],
   ))
 
@@ -63,7 +63,7 @@ resource "aws_iam_service_linked_role" "rds" {
 # IAM validates principal ARNs at creation, so naming the role would fail this
 # apply whenever the source role does not exist yet.
 data "aws_iam_policy_document" "vault_reader_assume" {
-  count = var.vault_reader_source_role_name == null ? 0 : 1
+  count = local.vault_reader_enabled ? 1 : 0
 
   statement {
     effect  = "Allow"
@@ -75,13 +75,13 @@ data "aws_iam_policy_document" "vault_reader_assume" {
     condition {
       test     = "StringEquals"
       variable = "aws:PrincipalArn"
-      values   = ["arn:aws:iam::${var.source_account_id}:role${var.vault_reader_source_role_path}${var.vault_reader_source_role_name}"]
+      values   = ["${local.arn_prefix}:iam::${var.source_account_id}:role${var.vault_reader_source_role_path}${var.vault_reader_source_role_name}"]
     }
   }
 }
 
 resource "aws_iam_role" "vault_reader" {
-  count              = var.vault_reader_source_role_name == null ? 0 : 1
+  count              = local.vault_reader_enabled ? 1 : 0
   name               = "${var.name_prefix}-vault-reader"
   assume_role_policy = data.aws_iam_policy_document.vault_reader_assume[0].json
 
@@ -93,7 +93,7 @@ resource "aws_iam_role" "vault_reader" {
 # DescribeBackupVault on this one vault: it cannot read, copy, delete, or
 # enumerate recovery points.
 data "aws_iam_policy_document" "vault_reader" {
-  count = var.vault_reader_source_role_name == null ? 0 : 1
+  count = local.vault_reader_enabled ? 1 : 0
 
   statement {
     sid       = "DescribeReplicaVault"
@@ -104,7 +104,7 @@ data "aws_iam_policy_document" "vault_reader" {
 }
 
 resource "aws_iam_role_policy" "vault_reader" {
-  count  = var.vault_reader_source_role_name == null ? 0 : 1
+  count  = local.vault_reader_enabled ? 1 : 0
   name   = "${var.name_prefix}-vault-reader"
   role   = aws_iam_role.vault_reader[0].id
   policy = data.aws_iam_policy_document.vault_reader[0].json

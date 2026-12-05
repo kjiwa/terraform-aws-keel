@@ -14,7 +14,12 @@ import datetime
 import json
 import os
 
-NAMESPACE = "AmiUpdater"
+# botocore's defaults (60 s connect, 60 s read) let one stalled call outlast the function's 120 s timeout.
+BOTO_TIMEOUTS = {
+    "connect_timeout": 3,
+    "read_timeout": 8,
+    "retries": {"max_attempts": 2, "mode": "standard"},
+}
 METRIC = "AmiAgeDays"
 LIVE_STATES = {"InService", "Pending", "Pending:Wait", "Pending:Proceed"}
 REFRESHING = {"Pending", "InProgress", "Cancelling", "RollbackInProgress", "Baking"}
@@ -31,6 +36,7 @@ class Config:
     preferences: dict
     alarm_names: list
     dry_run: bool
+    namespace: str
 
     @classmethod
     def from_env(cls, env):
@@ -43,6 +49,7 @@ class Config:
             preferences=json.loads(env["PREFERENCES"]),
             alarm_names=json.loads(env["ALARM_NAMES"]),
             dry_run=env["DRY_RUN"] == "true",
+            namespace=env["METRIC_NAMESPACE"],
         )
 
 
@@ -51,7 +58,10 @@ def _age(created, now):
 
 
 def _is_missing_image(error):
-    return getattr(error, "response", {}).get("Error", {}).get("Code") in MISSING_IMAGE_CODES
+    return (
+        getattr(error, "response", {}).get("Error", {}).get("Code")
+        in MISSING_IMAGE_CODES
+    )
 
 
 def _image_ages(ec2, image_ids, now):
@@ -72,29 +82,43 @@ def _image_ages(ec2, image_ids, now):
 def _specs(group):
     if "MixedInstancesPolicy" in group:
         template = group["MixedInstancesPolicy"]["LaunchTemplate"]
-        return [template["LaunchTemplateSpecification"]] + [o["LaunchTemplateSpecification"] for o in template.get("Overrides", []) if "LaunchTemplateSpecification" in o]
+        return [template["LaunchTemplateSpecification"]] + [
+            o["LaunchTemplateSpecification"]
+            for o in template.get("Overrides", [])
+            if "LaunchTemplateSpecification" in o
+        ]
     return [group["LaunchTemplate"]]
 
 
 def _pinned_version(group, template_id):
-    return next(s["Version"] for s in _specs(group) if s["LaunchTemplateId"] == template_id)
+    return next(
+        s["Version"] for s in _specs(group) if s["LaunchTemplateId"] == template_id
+    )
 
 
 def _latest(ec2, template_id):
-    version = ec2.describe_launch_template_versions(LaunchTemplateId=template_id, Versions=["$Latest"])["LaunchTemplateVersions"][0]
+    version = ec2.describe_launch_template_versions(
+        LaunchTemplateId=template_id, Versions=["$Latest"]
+    )["LaunchTemplateVersions"][0]
     return version["VersionNumber"], version["LaunchTemplateData"]["ImageId"]
 
 
 def _pinned_image(ec2, template_id, version):
-    return ec2.describe_launch_template_versions(LaunchTemplateId=template_id, Versions=[version])["LaunchTemplateVersions"][0]["LaunchTemplateData"]["ImageId"]
+    return ec2.describe_launch_template_versions(
+        LaunchTemplateId=template_id, Versions=[version]
+    )["LaunchTemplateVersions"][0]["LaunchTemplateData"]["ImageId"]
 
 
 def _blocker(config, autoscaling, cloudwatch):
-    refreshes = autoscaling.describe_instance_refreshes(AutoScalingGroupName=config.asg_name)["InstanceRefreshes"]
+    refreshes = autoscaling.describe_instance_refreshes(
+        AutoScalingGroupName=config.asg_name
+    )["InstanceRefreshes"]
     if any(r["Status"] in REFRESHING for r in refreshes):
         return "refresh in progress"
     if config.alarm_names:
-        alarms = cloudwatch.describe_alarms(AlarmNames=config.alarm_names)["MetricAlarms"]
+        alarms = cloudwatch.describe_alarms(AlarmNames=config.alarm_names)[
+            "MetricAlarms"
+        ]
         firing = [a["AlarmName"] for a in alarms if a["StateValue"] == "ALARM"]
         if firing:
             return "alarm in ALARM: " + ", ".join(firing)
@@ -102,7 +126,11 @@ def _blocker(config, autoscaling, cloudwatch):
 
 
 def _running_images(ec2, group):
-    ids = [i["InstanceId"] for i in group["Instances"] if i["LifecycleState"] in LIVE_STATES]
+    ids = [
+        i["InstanceId"]
+        for i in group["Instances"]
+        if i["LifecycleState"] in LIVE_STATES
+    ]
     if not ids:
         return {}
     reservations = ec2.describe_instances(InstanceIds=ids)["Reservations"]
@@ -113,16 +141,40 @@ def _publish_age(cloudwatch, config, ages):
     if not ages:
         return
     cloudwatch.put_metric_data(
-        Namespace=NAMESPACE,
+        Namespace=config.namespace,
         MetricData=[
             {
                 "MetricName": METRIC,
-                "Dimensions": [{"Name": "AutoScalingGroupName", "Value": config.asg_name}],
+                "Dimensions": [
+                    {"Name": "AutoScalingGroupName", "Value": config.asg_name}
+                ],
                 "Value": max(a.total_seconds() for a in ages) / 86400,
                 "Unit": "None",
             }
         ],
     )
+
+
+def _due_image(config, ec2, ssm, now, arch, image):
+    """The SSM parameter's image when it differs from image and has been out for min_age_hours, else None."""
+    target = ssm.get_parameter(Name=config.ssm_parameters[arch])["Parameter"]["Value"]
+    released = _image_ages(ec2, [target], now).get(target)
+    if (
+        target != image
+        and released is not None
+        and released >= datetime.timedelta(hours=config.min_age_hours)
+    ):
+        return target
+    return None
+
+
+def _write_version(ec2, template_id, version, target):
+    response = ec2.create_launch_template_version(
+        LaunchTemplateId=template_id,
+        SourceVersion=str(version),
+        LaunchTemplateData={"ImageId": target},
+    )
+    return response["LaunchTemplateVersion"]["VersionNumber"]
 
 
 def _write_versions(config, ec2, ssm, now):
@@ -132,18 +184,12 @@ def _write_versions(config, ec2, ssm, now):
     planned = []
     for arch, template_id in config.launch_template_ids.items():
         version, image = _latest(ec2, template_id)
-        target = ssm.get_parameter(Name=config.ssm_parameters[arch])["Parameter"]["Value"]
-        released = _image_ages(ec2, [target], now).get(target)
-        if target != image and released is not None and released >= datetime.timedelta(hours=config.min_age_hours):
+        target = _due_image(config, ec2, ssm, now, arch, image)
+        if target is not None:
             if config.dry_run:
                 planned.append(arch)
             else:
-                response = ec2.create_launch_template_version(
-                    LaunchTemplateId=template_id,
-                    SourceVersion=str(version),
-                    LaunchTemplateData={"ImageId": target},
-                )
-                version = response["LaunchTemplateVersion"]["VersionNumber"]
+                version = _write_version(ec2, template_id, version, target)
                 written[arch] = version
             image = target
         latest[template_id] = (version, image)
@@ -183,18 +229,39 @@ def _refresh_preferences(preferences):
 
 def _needs_refresh(config, instance_images, ages, targets):
     limit = datetime.timedelta(days=config.max_age_days)
-    return any(ages.get(image) is not None and ages[image] > limit and image not in targets for image in instance_images.values())
+    return any(
+        ages.get(image) is not None and ages[image] > limit and image not in targets
+        for image in instance_images.values()
+    )
 
 
 def _check_templates(config, group):
     used = {s["LaunchTemplateId"] for s in _specs(group)}
     unused = sorted(set(config.launch_template_ids.values()) - used)
     if unused:
-        raise ValueError(f"group {config.asg_name} does not use launch template {', '.join(unused)}")
+        raise ValueError(
+            f"group {config.asg_name} does not use launch template {', '.join(unused)}"
+        )
+
+
+def _refresh(config, autoscaling, instance_images, ages, latest):
+    """None when no refresh is needed, "dry-run" on a dry run, else the refresh id."""
+    targets = {image for _, image in latest.values()}
+    if not _needs_refresh(config, instance_images, ages, targets):
+        return None
+    if config.dry_run:
+        return "dry-run"
+    return autoscaling.start_instance_refresh(
+        AutoScalingGroupName=config.asg_name,
+        Strategy="Rolling",
+        Preferences=_refresh_preferences(config.preferences),
+    )["InstanceRefreshId"]
 
 
 def run(config, ec2, autoscaling, ssm, cloudwatch, now):
-    group = autoscaling.describe_auto_scaling_groups(AutoScalingGroupNames=[config.asg_name])["AutoScalingGroups"][0]
+    group = autoscaling.describe_auto_scaling_groups(
+        AutoScalingGroupNames=[config.asg_name]
+    )["AutoScalingGroups"][0]
     _check_templates(config, group)
     instance_images = _running_images(ec2, group)
     ages = _image_ages(ec2, instance_images.values(), now)
@@ -209,30 +276,29 @@ def run(config, ec2, autoscaling, ssm, cloudwatch, now):
     if pins and not config.dry_run:
         autoscaling.update_auto_scaling_group(**_group_update(group, pins))
 
-    refresh = None
-    if _needs_refresh(config, instance_images, ages, {image for _, image in latest.values()}):
-        if config.dry_run:
-            refresh = "dry-run"
-        else:
-            refresh = autoscaling.start_instance_refresh(
-                AutoScalingGroupName=config.asg_name,
-                Strategy="Rolling",
-                Preferences=_refresh_preferences(config.preferences),
-            )["InstanceRefreshId"]
+    refresh = _refresh(config, autoscaling, instance_images, ages, latest)
 
-    return {"dry_run": config.dry_run, "new_versions": written, "would_write": planned, "pin": bool(pins), "refresh": refresh}
+    return {
+        "dry_run": config.dry_run,
+        "new_versions": written,
+        "would_write": planned,
+        "pin": bool(pins),
+        "refresh": refresh,
+    }
 
 
 def handler(event, context):
     import boto3
+    from botocore.config import Config as BotoConfig
 
+    boto_config = BotoConfig(**BOTO_TIMEOUTS)
     result = run(
         Config.from_env(os.environ),
-        boto3.client("ec2"),
-        boto3.client("autoscaling"),
-        boto3.client("ssm"),
-        boto3.client("cloudwatch"),
-        datetime.datetime.now(datetime.timezone.utc),
+        boto3.client("ec2", config=boto_config),
+        boto3.client("autoscaling", config=boto_config),
+        boto3.client("ssm", config=boto_config),
+        boto3.client("cloudwatch", config=boto_config),
+        datetime.datetime.now(datetime.UTC),
     )
     print(json.dumps(result))
     return result

@@ -44,42 +44,13 @@ variable "volume_tags" {
 }
 
 variable "backup" {
-  description = <<-EOT
-    Backup of the volume and any extra resources through one AWS Backup plan
-    (object).
-
-      mode                  local (daily recovery points in this account and
-                            region), cross_region (also copy each to a vault
-                            this module creates in backup_region),
-                            cross_account (also copy each to a vault another
-                            account owns, named by account_id and
-                            dest_vault_name), or disabled.
-      schedule              Cron or rate expression for the plan.
-      retention_days        Days the local vault keeps a recovery point.
-      remote_retention_days Days the off-site copy is kept; 0 means the same
-                            as retention_days.
-      account_id            12-digit destination account, required for
-                            cross_account.
-      dest_vault_name       Destination vault name for cross_account; null
-                            uses <name_prefix>-backup. The destination ARN is
-                            constructed from it, so the name must match the
-                            backup account's vault.
-
-    Only cross_account yields a copy this account cannot delete. It also
-    needs a customer-managed key on the volume, because aws/ebs cannot be
-    shared with another account.
-
-    The customer-managed keys and vaults carry prevent_destroy, so a change
-    that would remove one (leaving cross_account, or disabling backups) fails
-    the plan. To retire one, delete the vault's recovery points and
-    detach the volume from the key, remove the lifecycle block, and apply.
-  EOT
+  description = "Backup of the volume and any extra resources through one AWS Backup plan (object): mode, schedule, retention_days, remote_retention_days, account_id and dest_vault_name. See the README for each field."
   type = object({
     mode                  = optional(string, "local")
     schedule              = optional(string, "cron(0 3 * * ? *)")
     retention_days        = optional(number, 7)
     remote_retention_days = optional(number, 0)
-    account_id            = optional(string, "")
+    account_id            = optional(string)
     dest_vault_name       = optional(string)
   })
   default  = {}
@@ -125,8 +96,20 @@ variable "vault_kms" {
 }
 
 variable "extra_backup_resource_arns" {
-  description = "ARNs of further resources for the backup selection (list of string), such as an S3 media bucket. The volume is always selected."
+  description = "ARNs of further resources for the backup selection (list of string), such as an S3 media bucket. The volume is always selected. S3 ARNs need s3_recovery_enabled."
   type        = list(string)
   default     = []
+  nullable    = false
+
+  validation {
+    condition     = var.s3_recovery_enabled || !anytrue([for arn in var.extra_backup_resource_arns : can(regex("^arn:[^:]+:s3:", arn))])
+    error_message = "extra_backup_resource_arns holds an S3 ARN, so s3_recovery_enabled must be true: the backup role needs the AWS Backup S3 policies to back it up."
+  }
+}
+
+variable "s3_recovery_enabled" {
+  description = "Attach the AWS Backup S3 backup and restore policies to the backup role (bool), for recovery points of S3 buckets. EBS-only deployments leave this off."
+  type        = bool
+  default     = false
   nullable    = false
 }

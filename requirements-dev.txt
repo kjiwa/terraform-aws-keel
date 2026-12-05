@@ -1,2 +1,3 @@
-# Dev/test-only dependencies for the Lambda unit tests. Not shipped.
+# Dev/test-only dependencies for the Lambda unit tests and the Python lint gate. Not shipped.
 pytest==9.2.0
+ruff==0.17.6

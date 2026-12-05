@@ -6,7 +6,7 @@ data "archive_file" "this" {
 
 resource "aws_cloudwatch_log_group" "this" {
   name              = "/aws/lambda/${local.function_name}"
-  retention_in_days = 30
+  retention_in_days = var.log_group_retention_days
 }
 
 resource "aws_lambda_function" "this" {
@@ -34,6 +34,7 @@ resource "aws_lambda_function" "this" {
       PREFERENCES         = jsonencode({ for key, value in var.refresh_preferences : key => value if key != "alarm_names" })
       ALARM_NAMES         = jsonencode(var.refresh_preferences.alarm_names)
       DRY_RUN             = tostring(var.dry_run)
+      METRIC_NAMESPACE    = local.metric_namespace
     }
   }
 

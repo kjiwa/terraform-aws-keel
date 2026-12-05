@@ -4,6 +4,11 @@ mock_provider "aws" {
       account_id = "123456789012"
     }
   }
+  mock_data "aws_partition" {
+    defaults = {
+      partition = "aws"
+    }
+  }
   mock_data "aws_iam_policy_document" {
     defaults = {
       json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
@@ -60,8 +65,8 @@ run "local_mode_builds_one_vault_plan_and_selection" {
   }
 
   assert {
-    condition     = length(aws_iam_role_policy_attachment.backup) == 4
-    error_message = "The backup role must carry the four AWS Backup managed policies."
+    condition     = length(aws_iam_role_policy_attachment.backup) == 2
+    error_message = "The backup role must carry only the two EBS AWS Backup managed policies by default."
   }
 
   assert {
@@ -114,12 +119,40 @@ run "extra_resources_join_the_selection" {
 
   variables {
     extra_backup_resource_arns = ["arn:aws:s3:::demo-media"]
+    s3_recovery_enabled        = true
   }
 
   assert {
     condition     = output.backup_resource_count == 2
     error_message = "Extra ARNs must be counted with the volume."
   }
+}
+
+run "s3_recovery_adds_root_path_policies" {
+  command = plan
+
+  variables {
+    s3_recovery_enabled = true
+  }
+
+  assert {
+    condition = (
+      length(aws_iam_role_policy_attachment.backup) == 4
+      && contains(keys(aws_iam_role_policy_attachment.backup), "arn:aws:iam::aws:policy/AWSBackupServiceRolePolicyForS3Backup")
+      && contains(keys(aws_iam_role_policy_attachment.backup), "arn:aws:iam::aws:policy/AWSBackupServiceRolePolicyForS3Restore")
+    )
+    error_message = "s3_recovery_enabled must add the two S3 policies, which live at the policy root."
+  }
+}
+
+run "rejects_s3_arn_without_s3_recovery" {
+  command = plan
+
+  variables {
+    extra_backup_resource_arns = ["arn:aws:s3:::demo-media"]
+  }
+
+  expect_failures = [var.extra_backup_resource_arns]
 }
 
 run "disabled_mode_creates_no_backup_resources" {
@@ -405,4 +438,23 @@ run "cross_account_requires_backup_region" {
   }
 
   expect_failures = [var.backup_region]
+}
+
+run "replica_key_policy_delegates_to_this_account" {
+  command = plan
+
+  variables {
+    backup = {
+      mode = "cross_region"
+    }
+    vault_kms = "cmk"
+  }
+
+  assert {
+    condition = (
+      one(data.aws_iam_policy_document.backup_replica_key[0].statement).sid == "RootFullAccess"
+      && one(one(data.aws_iam_policy_document.backup_replica_key[0].statement).principals).identifiers == toset(["arn:aws:iam::123456789012:root"])
+    )
+    error_message = "The replica key policy must be the single root delegation statement for this account."
+  }
 }

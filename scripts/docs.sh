@@ -38,15 +38,16 @@ _platform() {
   x86_64) _platform_arch=amd64 ;;
   aarch64) _platform_arch=arm64 ;;
   esac
-  echo "$_platform_os-$_platform_arch"
+  printf '%s\n' "$_platform_os-$_platform_arch"
 }
 
 _sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | cut -d ' ' -f 1
+    _sha256_of_out="$(sha256sum "$1")" || return 1
   else
-    shasum -a 256 "$1" | cut -d ' ' -f 1
+    _sha256_of_out="$(shasum -a 256 "$1")" || return 1
   fi
+  printf '%s\n' "${_sha256_of_out%% *}"
 }
 
 # Prints the path of the pinned terraform-docs binary, downloading it if absent.
@@ -60,14 +61,15 @@ _ensure_terraform_docs() {
     _ensure_archive="terraform-docs-$TERRAFORM_DOCS_VERSION-$_ensure_platform.tar.gz"
     mkdir -p "$_ensure_dir"
     log "downloading $_ensure_archive"
-    curl -fsSL -o "$_ensure_dir/$_ensure_archive" \
+    curl -fsSL --connect-timeout 10 --max-time 120 -o "$_ensure_dir/$_ensure_archive" \
       "https://github.com/terraform-docs/terraform-docs/releases/download/$TERRAFORM_DOCS_VERSION/$_ensure_archive"
-    [ "$(_sha256_of "$_ensure_dir/$_ensure_archive")" = "$_ensure_want" ] ||
-      die "checksum mismatch for $_ensure_archive"
+    _ensure_got="$(_sha256_of "$_ensure_dir/$_ensure_archive")" ||
+      die "cannot checksum $_ensure_archive"
+    [ "$_ensure_got" = "$_ensure_want" ] || die "checksum mismatch for $_ensure_archive"
     tar -xzf "$_ensure_dir/$_ensure_archive" -C "$_ensure_dir" terraform-docs
     rm -f "$_ensure_dir/$_ensure_archive"
   fi
-  echo "$_ensure_bin"
+  printf '%s\n' "$_ensure_bin"
 }
 
 main() {

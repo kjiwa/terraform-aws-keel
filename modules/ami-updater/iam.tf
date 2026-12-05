@@ -46,14 +46,14 @@ data "aws_iam_policy_document" "this" {
     sid       = "WriteTemplateVersions"
     effect    = "Allow"
     actions   = ["ec2:CreateLaunchTemplateVersion"]
-    resources = [for id in values(var.launch_template_ids) : "${local.arn_prefix}:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.default.account_id}:launch-template/${id}"]
+    resources = [for id in values(var.launch_template_ids) : "${local.arn_prefix}:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:launch-template/${id}"]
   }
 
   statement {
     sid       = "ManageGroup"
     effect    = "Allow"
     actions   = ["autoscaling:StartInstanceRefresh", "autoscaling:UpdateAutoScalingGroup"]
-    resources = ["${local.arn_prefix}:autoscaling:${data.aws_region.current.region}:${data.aws_caller_identity.default.account_id}:autoScalingGroup:*:autoScalingGroupName/${var.asg_name}"]
+    resources = ["${local.arn_prefix}:autoscaling:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:autoScalingGroup:*:autoScalingGroupName/${var.asg_name}"]
   }
 
   # UpdateAutoScalingGroup checks the caller may launch from the template: it
@@ -68,7 +68,7 @@ data "aws_iam_policy_document" "this" {
     condition {
       test     = "ArnEquals"
       variable = "ec2:LaunchTemplate"
-      values   = [for id in values(var.launch_template_ids) : "${local.arn_prefix}:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.default.account_id}:launch-template/${id}"]
+      values   = [for id in values(var.launch_template_ids) : "${local.arn_prefix}:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:launch-template/${id}"]
     }
   }
 
