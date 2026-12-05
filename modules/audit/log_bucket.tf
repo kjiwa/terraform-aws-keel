@@ -45,6 +45,8 @@ resource "aws_s3_bucket_versioning" "logs" {
   }
 }
 
+# SSE-S3 on purpose: kms.tf says why this bucket takes no CMK.
+#trivy:ignore:AWS-0132
 resource "aws_s3_bucket_server_side_encryption_configuration" "logs" {
   bucket = aws_s3_bucket.logs.id
 

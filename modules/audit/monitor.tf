@@ -7,6 +7,7 @@
 # principal in the key policy, and a mistake makes SNS drop messages silently.
 # The payloads are alarm names and one-line summaries; the audit records live in
 # the Object-Locked bucket.
+#trivy:ignore:AWS-0095
 resource "aws_sns_topic" "audit" {
   name = "${var.name_prefix}-audit"
 
