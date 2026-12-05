@@ -42,6 +42,8 @@ assert_eq "the run stops at the failing step" \
   "$(calls_joined)"
 
 assert_status "arguments print usage" 2 env PATH="$WORK/bin:$PATH" sh "$WORK/tree/scripts/ci-modules.sh" extra
-assert_status "missing terraform fails" 1 env PATH=/usr/bin:/bin /bin/sh "$WORK/tree/scripts/ci-modules.sh"
+mkdir -p "$WORK/no-terraform"
+ln -s "$(command -v dirname)" "$WORK/no-terraform/dirname"
+assert_status "missing terraform fails" 1 env PATH="$WORK/no-terraform" /bin/sh "$WORK/tree/scripts/ci-modules.sh"
 
 finish

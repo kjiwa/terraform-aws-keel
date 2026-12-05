@@ -63,8 +63,9 @@ _ensure_terraform_docs() {
     log "downloading $_ensure_archive"
     curl -fsSL --connect-timeout 10 --max-time 120 -o "$_ensure_dir/$_ensure_archive" \
       "https://github.com/terraform-docs/terraform-docs/releases/download/$TERRAFORM_DOCS_VERSION/$_ensure_archive"
-    [ "$(_sha256_of "$_ensure_dir/$_ensure_archive")" = "$_ensure_want" ] ||
-      die "checksum mismatch for $_ensure_archive"
+    _ensure_got="$(_sha256_of "$_ensure_dir/$_ensure_archive")" ||
+      die "cannot checksum $_ensure_archive"
+    [ "$_ensure_got" = "$_ensure_want" ] || die "checksum mismatch for $_ensure_archive"
     tar -xzf "$_ensure_dir/$_ensure_archive" -C "$_ensure_dir" terraform-docs
     rm -f "$_ensure_dir/$_ensure_archive"
   fi
