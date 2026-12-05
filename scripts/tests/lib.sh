@@ -21,6 +21,17 @@ assert_status() {
   assert_eq "$_assert_name" "$_assert_want" "$_assert_got"
 }
 
+# make_work NAME: sets WORK to a new temporary directory that is removed when
+# the test exits. The path is canonical because the scripts under test print
+# canonical paths and macOS ends TMPDIR with a slash.
+make_work() {
+  _make_work_dir="$(mktemp -d "${TMPDIR:-/tmp}/$1.XXXXXX")"
+  WORK="$(cd -- "$_make_work_dir" && pwd)"
+  trap 'rm -rf "$WORK"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+}
+
 finish() {
   [ "$FAILURES" -eq 0 ] || exit 1
   echo "ok"

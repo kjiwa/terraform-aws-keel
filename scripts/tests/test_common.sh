@@ -12,10 +12,7 @@ readonly TESTS_DIR
 # shellcheck source=../common.sh
 . "$TESTS_DIR/../common.sh"
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/test_common.XXXXXX")"
-trap 'rm -rf "$WORK"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+make_work test_common
 
 test_log_and_die() {
   assert_eq "log prefix" "[t] hello" "$(LOG_PREFIX=t log hello 2>&1)"

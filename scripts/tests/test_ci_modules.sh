@@ -11,10 +11,7 @@ readonly TESTS_DIR
 # shellcheck source=lib.sh
 . "$TESTS_DIR/lib.sh"
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/test_ci_modules.XXXXXX")"
-trap 'rm -rf "$WORK"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+make_work test_ci_modules
 readonly CALLS="$WORK/terraform-calls"
 mkdir -p "$WORK/bin" "$WORK/tree/scripts" "$WORK/tree/modules/alpha" "$WORK/tree/modules/beta" "$WORK/tree/modules/gamma"
 cp "$TESTS_DIR/../ci-modules.sh" "$TESTS_DIR/../common.sh" "$WORK/tree/scripts/"

@@ -11,10 +11,7 @@ readonly CHECK="$TESTS_DIR/../rightsize-check.sh"
 # shellcheck source=lib.sh
 . "$TESTS_DIR/lib.sh"
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/test_rightsize_check.XXXXXX")"
-trap 'rm -rf "$WORK"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+make_work test_rightsize_check
 mkdir -p "$WORK/bin"
 readonly CALLS="$WORK/aws-calls"
 
