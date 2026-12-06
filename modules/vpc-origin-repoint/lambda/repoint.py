@@ -320,6 +320,18 @@ def _create_and_wait(role, current, new_arn, instance_id, deadline):
     return new_vpc_origin_id
 
 
+def _hold_reason(current_arn, target, allow_create, deadline):
+    """None when the role should be repointed now. Otherwise the log tag for
+    why it keeps its origin, or "" when it already targets the instance."""
+    if current_arn == target["arn"]:
+        return ""
+    if not allow_create:
+        return "quota-deferred"
+    if not _origin_step_fits(deadline):
+        return "budget-deferred"
+    return None
+
+
 def _repoint_role(role, dist_config, target, allow_create, deadline):
     """Reconcile one origin role against dist_config (read-only -- the
     caller applies the result to a freshly-fetched config before writing)
@@ -345,15 +357,10 @@ def _repoint_role(role, dist_config, target, allow_create, deadline):
         _log("get-vpc-origin-failed", role=role["role"], error=str(exc))
         return current_vpc_origin_id
 
-    if current_arn == target["arn"]:
-        return current_vpc_origin_id
-
-    if not allow_create:
-        _log("quota-deferred", role=role["role"], vpc_origin_id=current_vpc_origin_id)
-        return current_vpc_origin_id
-
-    if not _origin_step_fits(deadline):
-        _log("budget-deferred", role=role["role"], vpc_origin_id=current_vpc_origin_id)
+    hold = _hold_reason(current_arn, target, allow_create, deadline)
+    if hold is not None:
+        if hold:
+            _log(hold, role=role["role"], vpc_origin_id=current_vpc_origin_id)
         return current_vpc_origin_id
 
     try:
