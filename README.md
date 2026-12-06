@@ -1,6 +1,6 @@
 # terraform-aws-keel
 
-Shared Terraform modules and scripts for single-instance AWS apps: audit, finops, DNS, state, and backup governance, plus the encrypted data volume with its AWS Backup plan, an AMI updater for Auto Scaling groups, the CloudFront VPC-origin repoint for a replaced instance, and a read-only Spot rightsize check that apps vendor onto their instances. Each app keeps its own compute, edge and delivery: what serves the origin and how releases reach the instance differ between apps and are not shared.
+Shared Terraform modules and scripts for single-instance AWS apps: audit, finops, DNS, state, and backup governance, plus the encrypted data volume with its AWS Backup plan, an AMI updater for Auto Scaling groups, the CloudFront VPC-origin repoint for a replaced instance, and read-only Spot rightsize and memory-fit checks that apps vendor onto their instances. Each app keeps its own compute, edge and delivery: what serves the origin and how releases reach the instance differ between apps and are not shared.
 
 ## Modules
 
@@ -14,6 +14,15 @@ Shared Terraform modules and scripts for single-instance AWS apps: audit, finops
 | [`modules/ami-updater`](modules/ami-updater) | Daily Lambda that writes launch template versions for the newest AL2023 AMI, points the Auto Scaling group at them, and starts an instance refresh only when a running AMI is too old. |
 | [`modules/vpc-origin-repoint`](modules/vpc-origin-repoint) | CloudFront VPC origins that follow an Auto Scaling group's instance: a Lambda repoints them on every replacement, within its own runtime budget. |
 | [`modules/data-volume`](modules/data-volume) | Encrypted EBS data volume with an AWS Backup plan: local, cross-region or cross-account copies, AWS-managed or customer-managed vault keys. |
+
+## Scripts
+
+| Script | Purpose |
+| --- | --- |
+| [`scripts/rightsize-check.sh`](scripts/rightsize-check.sh) | Exit 0 when a cheaper Spot pool than the running type has capacity, so the caller replaces the instance. |
+| [`scripts/memory-fit-check.sh`](scripts/memory-fit-check.sh) | Prints `up MIB`, `down MIB`, `at-max` or `stay` for an instance's memory floor, from the app's cgroup, memory pressure and swap. |
+
+`memory-fit-check.sh STATE_DIR CGROUP RAM_MIB FLOOR_MIB MIN_MIB MAX_MIB` appends one sample to `STATE_DIR` per run: the last 3 samples and a daily maximum for 30 days. It prints `up` with the next power of two above the floor (capped at the maximum) when `oom_kill` grew, memory pressure (`some avg300`) was at least 10 on 3 consecutive samples, or use was over 85% of RAM on 3; `at-max` when `up` is due at the maximum; `down` with half the floor (floored at the minimum) after 14 days with every daily maximum under 25% of RAM and no pressure or swap; otherwise `stay`. An unreadable input prints `stay`. The caller owns the resize. `PSI_FILE` and `SWAP_FILE` override `/proc/pressure/memory` and `/proc/meminfo`.
 
 ## Usage
 
