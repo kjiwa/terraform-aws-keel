@@ -25,7 +25,7 @@ One role with no suffixes gives `<name>-1` and `/<name>/edge/vpc-origin`. Roles 
 
 ## Instance and ordering
 
-The instance is found by the `aws:autoscaling:groupName` tag. Pass the group's `id` as `asg_name` so a first apply waits for the group to launch an instance. CloudFront rejects a VPC origin without a real target, so with `active = true` the plan fails when the group has none. `active = false` (a group scaled to zero) skips that check, disables both rules, and uses a placeholder target that the lifecycle then ignores; an origin first created that way is rejected by CloudFront.
+The instance is found by the `aws:autoscaling:groupName` tag. Pass the group's `id` as `asg_name` so a first apply waits for the group to launch an instance. CloudFront rejects a VPC origin without a real target, so with the default `require_instance = true` the plan fails when the group has none. A deployment whose group is scaled to zero and woken in one apply sets `require_instance = false`: its VPC origins already exist, so the placeholder target is ignored by the lifecycle (an origin first created that way is rejected by CloudFront). `active = false` disables both rules.
 
 The distribution's origins take their `vpc_origin_id` from `vpc_origin_ids`, and their `domain_name` is written by the Lambda from the instance's private DNS name, so the distribution should ignore changes to both.
 
@@ -79,8 +79,9 @@ The Lambda's timeout is 900 s. It reads its own deadline from the invocation con
 | name | Prefix of every resource name and SSM parameter path this module creates (string, lowercase letters, digits and hyphens). | `string` | n/a | yes |
 | region | Region of the instance, the SSM parameters and the Lambda (string). | `string` | n/a | yes |
 | roles | Origins of the distribution that follow the instance, keyed by role (map of object): the distribution's origin id, the instance port, exactly one primary, name\_suffix appended to the VPC origin name, and ssm\_suffix appended to the id parameter's path. The primary always repoints; the others back off when the account nears the VPC origin quota. | ```map(object({ origin_id = string http_port = number primary = optional(bool, false) name_suffix = optional(string, "") ssm_suffix = optional(string, "") }))``` | n/a | yes |
-| active | Whether the schedule and the instance-running rule are enabled (bool). When false the module does not require a running instance, for a group scaled to zero. | `bool` | `true` | no |
+| active | Whether the schedule and the instance-running rule are enabled (bool). When false the rules are disabled, for a group scaled to zero. | `bool` | `true` | no |
 | log\_group\_retention\_days | Days to retain the Lambda's CloudWatch log group (number). Must be a retention value CloudWatch Logs accepts. | `number` | `30` | no |
+| require\_instance | Whether the plan fails when the Auto Scaling group has no running instance (bool). CloudFront rejects a VPC origin created without a real target, so leave it true for a new deployment. Set it false for one whose group may be scaled to zero and woken in a single apply: its VPC origins already exist, and a placeholder target is ignored by their lifecycle. | `bool` | `true` | no |
 | schedule\_expression | EventBridge schedule that reconciles whatever an instance-running event missed (string). | `string` | `"rate(1 minute)"` | no |
 | vpc\_origin\_generation | Suffix of each VPC origin's name, which CloudFront requires to be unique per account (number). Bump it to force a clean replacement. | `number` | `1` | no |
 
