@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.0
+
+### Added
+
+- scripts/memory-fit-check.sh: read-only verdict (`up MIB`, `down MIB`, `at-max`, `stay`) on an instance's memory floor, from the app cgroup's `memory.current` and `oom_kill`, `/proc/pressure/memory` and swap in use. It keeps the last 3 samples and 30 daily maximums in a state directory, and any unreadable input prints `stay`. `down` needs a sample on every one of the last 14 days, and a change in RAM drops the history so each resize starts a fresh window.
+
 ## v0.6.1
 
 ### Added
