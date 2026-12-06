@@ -438,7 +438,9 @@ def test_event_during_a_run_gets_exactly_one_more_pass(monkeypatch, repoint):
     passes = []
     reconcile = repoint._reconcile
     monkeypatch.setattr(
-        repoint, "_reconcile", lambda deadline: (passes.append(1), reconcile(deadline))[1]
+        repoint,
+        "_reconcile",
+        lambda deadline: (passes.append(1), reconcile(deadline))[1],
     )
     create = cloudfront.create_vpc_origin
     fired = []
@@ -463,7 +465,9 @@ def test_a_run_nobody_interrupted_makes_one_pass(monkeypatch, repoint):
     passes = []
     reconcile = repoint._reconcile
     monkeypatch.setattr(
-        repoint, "_reconcile", lambda deadline: (passes.append(1), reconcile(deadline))[1]
+        repoint,
+        "_reconcile",
+        lambda deadline: (passes.append(1), reconcile(deadline))[1],
     )
 
     repoint.handler({}, FakeContext())
@@ -607,11 +611,15 @@ def test_short_remaining_time_skips_the_pending_pass_and_keeps_the_mark(
     passes = []
     reconcile = repoint._reconcile
     monkeypatch.setattr(
-        repoint, "_reconcile", lambda deadline: (passes.append(1), reconcile(deadline))[1]
+        repoint,
+        "_reconcile",
+        lambda deadline: (passes.append(1), reconcile(deadline))[1],
     )
     worst = repoint.pass_worst_case_seconds(2)
 
-    repoint.handler({}, FakeContext((worst + repoint.RELEASE_MARGIN_SECONDS - 1) * 1000))
+    repoint.handler(
+        {}, FakeContext((worst + repoint.RELEASE_MARGIN_SECONDS - 1) * 1000)
+    )
 
     assert len(passes) == 1
     assert PENDING in ssm.values
@@ -624,7 +632,9 @@ def test_enough_remaining_time_makes_the_pending_pass(monkeypatch, repoint):
     passes = []
     reconcile = repoint._reconcile
     monkeypatch.setattr(
-        repoint, "_reconcile", lambda deadline: (passes.append(1), reconcile(deadline))[1]
+        repoint,
+        "_reconcile",
+        lambda deadline: (passes.append(1), reconcile(deadline))[1],
     )
 
     repoint.handler({}, FakeContext(900_000))
@@ -650,7 +660,8 @@ def test_a_secondary_that_no_longer_fits_is_skipped_and_the_primary_lands(
     repoint.handler({}, clock.context())
 
     ids = [
-        o["VpcOriginConfig"]["VpcOriginId"] for o in cloudfront.config["Origins"]["Items"]
+        o["VpcOriginConfig"]["VpcOriginId"]
+        for o in cloudfront.config["Origins"]["Items"]
     ]
     assert ids == ["vo_new_demo-i-0abc", "vo_old_api"]
     assert cloudfront.updates == 1

@@ -201,7 +201,9 @@ def _running_instance():
             {"Name": "instance-state-name", "Values": ["running"]},
         ]
     )
-    instances = [i for page in pages for r in page["Reservations"] for i in r["Instances"]]
+    instances = [
+        i for page in pages for r in page["Reservations"] for i in r["Instances"]
+    ]
     if not instances:
         return None
     return max(instances, key=lambda i: i["LaunchTime"])
