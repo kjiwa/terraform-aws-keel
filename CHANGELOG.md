@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.0
+
+### Added
+
+- modules/vpc-origin-repoint: one `aws_cloudfront_vpc_origin` and one SSM id parameter per role, and a Lambda that, on an instance-running event and on a schedule, repoints the distribution's origins at the Auto Scaling group's running instance (create the new VPC origin, move the distribution, wait for the deploy, delete the old one). `roles` names each origin and its port; exactly one is primary and always attempts, the others back off near the VPC origin quota and never block it. `name_suffix` and `ssm_suffix` per role let a consumer keep existing VPC origin and parameter names. `active = false` disables the rules and the running-instance requirement for a group scaled to zero.
+- modules/vpc-origin-repoint: the Lambda keeps a runtime budget from the invocation context. It starts a repoint step, and the second pass for a pending mark, only when the step's worst case fits before the 900 s timeout, leaves skipped work for the next tick, never cuts a CloudFront update short, and releases its lock before the deadline.
+
 ## v0.5.0
 
 ### Breaking
