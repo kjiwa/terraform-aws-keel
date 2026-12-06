@@ -30,10 +30,10 @@ reset_state() {
   fixture 400 0 0.00 0
 }
 
-# check FLOOR [MAX]: one run at RAM 2048, min 1024, max MAX (default 8192).
+# check FLOOR [MAX [RAM]]: one run at RAM (default 2048), min 1024, max MAX (default 8192).
 check() {
   env NOW="$NOW" PSI_FILE="$PSI" SWAP_FILE="$SWAP" \
-    sh "$CHECK" "$STATE" "$CG" 2048 "$1" 1024 "${2:-8192}"
+    sh "$CHECK" "$STATE" "$CG" "${3:-2048}" "$1" 1024 "${2:-8192}"
 }
 
 # history DAYS MAX_MIB FLAG: one daily line per day, ending today.
@@ -189,15 +189,45 @@ assert_eq "unreadable input stays even when down is due" "stay" "$(check 2048)"
 reset_state
 mkdir -p "$STATE"
 echo garbage >"$STATE/samples"
-assert_eq "corrupt history stays" "stay" "$(check 1024)"
+assert_eq "corrupt history stays" "stay" "$(check 1024 2>/dev/null)"
+assert_eq "corrupt samples are dropped" "no" "$([ -e "$STATE/samples" ] && echo yes || echo no)"
+check 1024 >/dev/null 2>&1
+assert_eq "a run after the drop records again" 1 "$(wc -l <"$STATE/samples" | tr -d ' ')"
 reset_state
 mkdir -p "$STATE"
 echo garbage >"$STATE/daily"
-assert_eq "corrupt daily history stays" "stay" "$(check 1024)"
+assert_eq "corrupt daily history stays" "stay" "$(check 1024 2>/dev/null)"
+assert_eq "corrupt daily history is dropped" "no" "$([ -e "$STATE/daily" ] && echo yes || echo no)"
+assert_eq "no temp file is left behind" 0 "$(find "$STATE" -name '*.tmp.*' | wc -l | tr -d ' ')"
+assert_eq "the reason is on stderr" 1 "$(reset_state; mkdir -p "$STATE"; echo garbage >"$STATE/daily"; check 1024 2>&1 >/dev/null | grep -c 'unreadable history')"
+
+# sparse history never counts as quiet
+reset_state
+mkdir -p "$STATE"
+printf '%s 400 0\n%s 400 0\n' "$((TODAY - 21))" "$((TODAY - 1))" >"$STATE/daily"
+assert_eq "two samples three weeks apart are not a quiet window" "stay" "$(check 2048)"
+
+# a resize starts over
+reset_state
+history 15 400 0
+check 2048 >/dev/null
+assert_eq "down fires at the recorded RAM" "down 1024" "$(check 2048)"
+assert_eq "a new RAM size drops the old history" "stay" "$(check 1024 8192 1024)"
+assert_eq "only today's line survives a resize" 1 "$(wc -l <"$STATE/daily" | tr -d ' ')"
+assert_eq "the new size is remembered" 1024 "$(cat "$STATE/ram")"
+reset_state
+fixture 400 0 12.00 0
+check 1024 >/dev/null
+check 1024 >/dev/null
+assert_eq "pressure up fires before a resize" "up 2048" "$(check 1024)"
+assert_eq "the same trigger does not repeat on the new size" "stay" "$(check 2048 8192 4096)"
 
 assert_status "missing args" 2 sh "$CHECK"
 assert_status "non-numeric floor" 2 sh "$CHECK" "$STATE" "$CG" 2048 big 1024 8192
 assert_status "min above max" 2 sh "$CHECK" "$STATE" "$CG" 2048 2048 8192 1024
+assert_status "floor below min" 2 sh "$CHECK" "$STATE" "$CG" 2048 512 1024 8192
+assert_status "floor above max" 2 sh "$CHECK" "$STATE" "$CG" 2048 16384 1024 8192
+assert_status "zero RAM" 2 sh "$CHECK" "$STATE" "$CG" 0 1024 1024 8192
 assert_eq "usage on stderr" "1" "$(sh "$CHECK" 2>&1 >/dev/null | grep -c -i usage)"
 
 finish

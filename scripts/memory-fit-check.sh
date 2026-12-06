@@ -13,12 +13,16 @@
 #       is over USE_UP_PCT of RAM on the last 3. Target is the next power of
 #       two above the floor, capped at MAX.
 #   at-max: up is warranted and the floor is already MAX.
-#   down: history spans QUIET_DAYS, every daily maximum in that window is
-#       under USE_DOWN_PCT of RAM, no day had OOM growth, PSI at PSI_UP or
+#   down: every day from QUIET_DAYS ago through today has a daily line, each maximum
+#       is under USE_DOWN_PCT of RAM, no day had OOM growth, PSI at PSI_UP or
 #       swap in use, and the floor is above MIN. Target is half the floor,
 #       floored at MIN.
 #   stay: anything else. Any unreadable input stays, so a broken read never
-#       causes churn, and records no sample.
+#       causes churn, and records no sample; the reason goes to stderr.
+#
+# History describes one RAM size. When RAM_MIB differs from the size last
+# seen, the history is dropped, so a resize starts a fresh quiet window and
+# the trigger that caused it cannot repeat.
 set -eu
 
 readonly PSI_FILE="${PSI_FILE:-/proc/pressure/memory}"
@@ -75,13 +79,14 @@ previous_oom() {
     printf '%s\n' -1
     return 0
   fi
-  # shellcheck disable=SC2086
-  set -- $_previous_oom_last
-  [ "$#" -eq 6 ] || return 1
-  case "$3" in
-  '' | *[!0-9]*) return 1 ;;
+  read -r _previous_oom_t _previous_oom_c _previous_oom_k _previous_oom_p _previous_oom_s _previous_oom_g _previous_oom_x <<EOF
+$_previous_oom_last
+EOF
+  [ -z "$_previous_oom_x" ] && [ -n "$_previous_oom_g" ] || return 1
+  case "$_previous_oom_t$_previous_oom_c$_previous_oom_k$_previous_oom_p$_previous_oom_s$_previous_oom_g" in
+  *[!0-9.]*) return 1 ;;
   esac
-  printf '%s\n' "$3"
+  printf '%s\n' "$_previous_oom_k"
 }
 
 # Sample line: EPOCH CURRENT_MIB OOM_KILL PSI SWAP_MIB PRESSURE.
@@ -100,9 +105,15 @@ update_daily() {
   if [ -s "$1" ]; then
     while read -r _update_daily_day _update_daily_m _update_daily_f _update_daily_extra; do
       case "$_update_daily_day$_update_daily_m$_update_daily_f" in
-      '' | *[!0-9]*) return 1 ;;
+      '' | *[!0-9]*)
+        rm -f "$1.tmp.$$"
+        return 1
+        ;;
       esac
-      [ -z "$_update_daily_extra" ] || return 1
+      if [ -n "$_update_daily_extra" ]; then
+        rm -f "$1.tmp.$$"
+        return 1
+      fi
       if [ "$_update_daily_day" -eq "$2" ]; then
         [ "$_update_daily_m" -le "$_update_daily_max" ] || _update_daily_max="$_update_daily_m"
         [ "$_update_daily_f" -eq 0 ] || _update_daily_flag=1
@@ -123,13 +134,16 @@ up_warranted() {
     END { exit !(grew == 1 || (n >= want && (p >= want || u >= want))) }' "$1"
 }
 
-# $1 = daily file, $2 = today, $3 = RAM MiB. Succeeds when the history reaches
-# back QUIET_DAYS and the window held no pressure and no high use.
+# $1 = daily file, $2 = today, $3 = RAM MiB. Succeeds when every day from
+# QUIET_DAYS ago through today was sampled and none held pressure or high use.
 quiet_window() {
   awk -v today="$2" -v days="$QUIET_DAYS" -v pct="$USE_DOWN_PCT" -v ram="$3" '
-    NF == 3 && $1 <= today - days { old = 1 }
+    NF == 3 && $1 >= today - days { seen[$1] = 1 }
     NF == 3 && $1 >= today - days && ($3 != 0 || $2 * 100 >= pct * ram) { bad = 1 }
-    END { exit !(old && !bad) }' "$1"
+    END {
+      for (d = today - days; d <= today; d++) if (!(d in seen)) exit 1
+      exit bad
+    }' "$1"
 }
 
 # $1 = floor. Prints the next power of two above it.
@@ -141,14 +155,14 @@ next_power() {
   printf '%s\n' "$_next_power_p"
 }
 
-# $1 = floor, $2 = min, $3 = max. Prints the verdict for a warranted up.
+# $1 = floor, $2 = max. Prints the verdict for a warranted up.
 up_verdict() {
-  if [ "$1" -ge "$3" ]; then
+  if [ "$1" -ge "$2" ]; then
     printf '%s\n' "at-max"
     return 0
   fi
   _up_verdict_target="$(next_power "$1")"
-  [ "$_up_verdict_target" -le "$3" ] || _up_verdict_target="$3"
+  [ "$_up_verdict_target" -le "$2" ] || _up_verdict_target="$2"
   printf 'up %s\n' "$_up_verdict_target"
 }
 
@@ -159,21 +173,45 @@ down_verdict() {
   printf 'down %s\n' "$_down_verdict_target"
 }
 
-# $1 = state dir, $2 = cgroup. Reads every input, then records
+# $1 = state dir, $2 = RAM MiB. Drops the history when RAM changed.
+reset_on_resize() {
+  if [ -s "$1/ram" ]; then
+    read -r _reset_on_resize_seen <"$1/ram" || _reset_on_resize_seen=""
+    [ "$_reset_on_resize_seen" = "$2" ] || rm -f "$1/samples" "$1/daily"
+  fi
+  printf '%s\n' "$2" >"$1/ram"
+}
+
+# $1 = state dir. A history file that does not parse is dropped, so one bad
+# write cannot pin the check on stay forever; this run records nothing.
+drop_history() {
+  rm -f "$1/samples" "$1/daily"
+  echo "memory-fit-check: unreadable history in $1 dropped" >&2
+  return 1
+}
+
+# $1 = what could not be read.
+unreadable() {
+  echo "memory-fit-check: cannot read $1" >&2
+  return 1
+}
+
+# $1 = state dir, $2 = cgroup, $3 = RAM MiB. Reads every input, then records
 # the sample and prints nothing; a failed read records nothing.
 record() {
-  _record_cur="$(read_current "$2")" || return 1
-  _record_oom="$(event_count "$2/memory.events" oom_kill)" || return 1
-  _record_psi="$(read_psi)" || return 1
-  _record_swap="$(read_swap)" || return 1
-  _record_prev="$(previous_oom "$1/samples")" || return 1
+  reset_on_resize "$1" "$3"
+  _record_cur="$(read_current "$2")" || { unreadable "$2/memory.current"; return 1; }
+  _record_oom="$(event_count "$2/memory.events" oom_kill)" || { unreadable "oom_kill in $2/memory.events"; return 1; }
+  _record_psi="$(read_psi)" || { unreadable "$PSI_FILE"; return 1; }
+  _record_swap="$(read_swap)" || { unreadable "$SWAP_FILE"; return 1; }
+  _record_prev="$(previous_oom "$1/samples")" || { drop_history "$1"; return 1; }
   _record_grew=0
   [ "$_record_prev" -lt 0 ] || [ "$_record_oom" -le "$_record_prev" ] || _record_grew=1
   _record_pressure=0
   if [ "$_record_grew" -eq 1 ] || [ "$_record_psi" -ge "$PSI_UP" ] || [ "$_record_swap" -gt 0 ]; then
     _record_pressure=1
   fi
-  update_daily "$1/daily" $((NOW / 86400)) "$_record_cur" "$_record_pressure" || return 1
+  update_daily "$1/daily" $((NOW / 86400)) "$_record_cur" "$_record_pressure" || { drop_history "$1"; return 1; }
   append_sample "$1/samples" \
     "$NOW $_record_cur $_record_oom $_record_psi $_record_swap $_record_grew"
 }
@@ -181,7 +219,7 @@ record() {
 # $1 = state dir, $2 = RAM, $3 = floor, $4 = min, $5 = max.
 decide() {
   if up_warranted "$1/samples" "$2"; then
-    up_verdict "$3" "$4" "$5"
+    up_verdict "$3" "$5"
   elif [ "$3" -gt "$4" ] && quiet_window "$1/daily" $((NOW / 86400)) "$2"; then
     down_verdict "$3" "$4"
   else
@@ -196,8 +234,8 @@ main() {
     '' | *[!0-9]*) usage ;;
     esac
   done
-  [ "$5" -le "$6" ] || usage
-  if mkdir -p "$1" 2>/dev/null && record "$1" "$2" 2>/dev/null; then
+  [ "$3" -gt 0 ] && [ "$5" -le "$4" ] && [ "$4" -le "$6" ] || usage
+  if mkdir -p "$1" && record "$1" "$2" "$3"; then
     decide "$1" "$3" "$4" "$5" "$6"
   else
     printf '%s\n' "stay"
