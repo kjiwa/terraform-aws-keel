@@ -17,8 +17,9 @@ data "aws_instances" "this" {
 locals {
   instance_id = try(data.aws_instances.this.ids[0], null)
 
-  # The placeholder only applies while inactive and the group is empty, and
-  # only to a VPC origin that already exists: lifecycle ignores the ARN.
+  # The placeholder only applies when require_instance is false and the group
+  # is empty, and only to a VPC origin that already exists: lifecycle ignores
+  # the ARN.
   instance_arn = "arn:${data.aws_partition.current.partition}:ec2:${var.region}:${data.aws_caller_identity.current.account_id}:instance/${coalesce(local.instance_id, "i-000000000000000000")}"
 
   vpc_origin_names   = { for role, config in var.roles : role => "${var.name}${config.name_suffix}-${var.vpc_origin_generation}" }
@@ -48,7 +49,7 @@ resource "aws_cloudfront_vpc_origin" "this" {
 
   lifecycle {
     precondition {
-      condition     = local.instance_id != null || !var.active
+      condition     = local.instance_id != null || !var.require_instance
       error_message = "Auto Scaling group ${var.asg_name} has no running instance, and CloudFront rejects a VPC origin without a real target. Wait for the Auto Scaling group to launch one and apply again."
     }
 

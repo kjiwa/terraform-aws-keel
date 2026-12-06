@@ -145,7 +145,7 @@ run "inactive_disables_both_rules" {
   }
 }
 
-run "an_active_group_without_an_instance_fails_clearly" {
+run "a_group_without_an_instance_fails_clearly_by_default" {
   command = plan
 
   override_data {
@@ -156,7 +156,25 @@ run "an_active_group_without_an_instance_fails_clearly" {
   expect_failures = [aws_cloudfront_vpc_origin.this["web"]]
 }
 
-run "an_inactive_group_without_an_instance_plans" {
+run "a_group_that_may_wake_from_zero_plans_without_an_instance" {
+  command = plan
+
+  variables {
+    require_instance = false
+  }
+
+  override_data {
+    target = data.aws_instances.this
+    values = { ids = [] }
+  }
+
+  assert {
+    condition     = aws_cloudfront_vpc_origin.this["web"].vpc_origin_endpoint_config[0].name == "demo-1"
+    error_message = "With require_instance = false a group scaled to zero still plans, so it can wake in one apply."
+  }
+}
+
+run "an_inactive_group_still_needs_an_instance_unless_told_otherwise" {
   command = plan
 
   variables {
@@ -168,8 +186,5 @@ run "an_inactive_group_without_an_instance_plans" {
     values = { ids = [] }
   }
 
-  assert {
-    condition     = aws_cloudfront_vpc_origin.this["web"].vpc_origin_endpoint_config[0].name == "demo-1"
-    error_message = "An inactive group must not need a running instance."
-  }
+  expect_failures = [aws_cloudfront_vpc_origin.this["web"]]
 }

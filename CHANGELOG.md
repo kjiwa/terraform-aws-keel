@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.1
+
+### Added
+
+- `vpc-origin-repoint` input `require_instance` (default true) decides whether a plan fails when the Auto Scaling group has no running instance. A deployment whose group is scaled to zero and woken in one apply sets it false. `active` now only enables or disables the two rules.
+
 ## v0.6.0
 
 ### Added
