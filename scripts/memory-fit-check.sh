@@ -129,21 +129,13 @@ update_daily() {
 # $1 = samples file, $2 = RAM MiB. Succeeds when pressure or use is sustained
 # on SAMPLES_KEPT samples, or the newest sample saw oom_kill grow.
 up_warranted() {
-  awk -v psi="$PSI_UP" -v pct="$USE_UP_PCT" -v ram="$2" -v want="$SAMPLES_KEPT" '
-    NF == 6 { n++; if ($4 >= psi) p++; if ($2 * 100 > pct * ram) u++; grew = $6 }
-    END { exit !(grew == 1 || (n >= want && (p >= want || u >= want))) }' "$1"
+  awk -v psi="$PSI_UP" -v pct="$USE_UP_PCT" -v ram="$2" -v want="$SAMPLES_KEPT" 'NF == 6 { n++; if ($4 >= psi) p++; if ($2 * 100 > pct * ram) u++; grew = $6 } END { exit !(grew == 1 || (n >= want && (p >= want || u >= want))) }' "$1"
 }
 
 # $1 = daily file, $2 = today, $3 = RAM MiB. Succeeds when every day from
 # QUIET_DAYS ago through today was sampled and none held pressure or high use.
 quiet_window() {
-  awk -v today="$2" -v days="$QUIET_DAYS" -v pct="$USE_DOWN_PCT" -v ram="$3" '
-    NF == 3 && $1 >= today - days { seen[$1] = 1 }
-    NF == 3 && $1 >= today - days && ($3 != 0 || $2 * 100 >= pct * ram) { bad = 1 }
-    END {
-      for (d = today - days; d <= today; d++) if (!(d in seen)) exit 1
-      exit bad
-    }' "$1"
+  awk -v today="$2" -v days="$QUIET_DAYS" -v pct="$USE_DOWN_PCT" -v ram="$3" 'NF == 3 && $1 >= today - days { seen[$1] = 1; if ($3 != 0 || $2 * 100 >= pct * ram) bad = 1 } END { for (d = today - days; d <= today; d++) if (!(d in seen)) exit 1; exit bad }' "$1"
 }
 
 # $1 = floor. Prints the next power of two above it.
