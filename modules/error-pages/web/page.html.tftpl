@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>${title}</title>
+<style>
+${theme_css}
+:root {
+  --space-1: 0.5rem;
+  --space-2: 1rem;
+  --space-3: 1.5rem;
+  --space-4: 2.5rem;
+  --radius: 0.5rem;
+  --text-base: 1rem;
+  --text-title: 1.75rem;
+  --target: 2.75rem;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-2);
+  background: var(--bg);
+  color: var(--fg);
+  font: var(--text-base)/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+main {
+  width: min(100%, 32rem);
+  padding: var(--space-4) var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.service { margin: 0 0 var(--space-1); color: var(--muted); }
+h1 { margin: 0 0 var(--space-2); font-size: var(--text-title); line-height: 1.25; }
+p { margin: 0 0 var(--space-3); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+a { color: var(--accent); }
+a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.retry, .status-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--target);
+  min-width: var(--target);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  font-weight: 600;
+}
+.retry { background: var(--accent); color: var(--accent-fg); text-decoration: none; }
+.status-link { border: 1px solid var(--border); text-decoration: none; }
+</style>
+</head>
+<body>
+<main>
+<p class="service">${title}</p>
+<h1>${heading}</h1>
+<p>${text}</p>
+<div class="actions">
+<a class="retry" href="/">Try again</a>
+%{ if status_url != null ~}
+<a class="status-link" href="${status_url}">Service status</a>
+%{ endif ~}
+</div>
+</main>
+</body>
+</html>
