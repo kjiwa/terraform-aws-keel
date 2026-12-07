@@ -77,7 +77,7 @@ resource "aws_cloudfront_distribution" "this" {
 | name | Prefix for the bucket (name-error-pages) and the origin access control (name-errors), lowercase letters, digits and hyphens (string). | `string` | n/a | yes |
 | title | Name shown on the page, such as the service's name (string). It is HTML-escaped. | `string` | n/a | yes |
 | status\_url | Extra link on the page to a status page (string), a path starting with / or an https:// URL; null shows none. | `string` | `null` | no |
-| theme\_css | Stylesheet that replaces the bundled neutral light and dark tokens (string); null keeps them. It sets the custom properties --bg, --fg, --muted, --surface, --border, --accent, --accent-fg and --focus on :root. | `string` | `null` | no |
+| theme\_css | Stylesheet that replaces the bundled neutral light and dark tokens (string); null keeps them. It sets the custom properties --bg, --fg, --muted, --surface, --border, --accent, --accent-fg and --focus on :root, and optionally --font-body. | `string` | `null` | no |
 
 ## Outputs
 

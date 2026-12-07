@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.1
+
+### Changed
+
+- modules/error-pages: the pages use `--font-body` from `theme_css` when it is set.
+
 ## v0.9.0
 
 ### Added
