@@ -72,11 +72,28 @@ resource "aws_s3_object" "pages" {
   content_type  = "text/html; charset=utf-8"
   cache_control = "no-store"
 
-  content = templatefile("${path.module}/web/page.html.tftpl", {
-    title      = local.title
-    heading    = each.value.heading
-    text       = each.value.text
-    theme_css  = local.theme_css
-    status_url = local.status_url
-  })
+  content = templatefile("${path.module}/web/page.html.tftpl", merge(local.page, {
+    heading = each.value.heading
+    text    = each.value.text
+  }))
+}
+
+resource "aws_s3_object" "icon" {
+  count = var.icon_svg == null ? 0 : 1
+
+  bucket        = aws_s3_bucket.this.id
+  key           = "_errors/icon.svg"
+  content_type  = "image/svg+xml"
+  cache_control = "public, max-age=3600"
+  content       = var.icon_svg
+}
+
+resource "aws_s3_object" "fonts" {
+  for_each = local.font_files
+
+  bucket         = aws_s3_bucket.this.id
+  key            = each.key
+  content_type   = "font/woff2"
+  cache_control  = "public, max-age=3600"
+  content_base64 = each.value.woff2_base64
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.10.0
+
+### Changed
+
+- **Breaking:** modules/error-pages: `theme_css` sets `--text` and `--on-accent`; rename `--fg` to `--text` and `--accent-fg` to `--on-accent`.
+- modules/error-pages: the page is a gate card, 26rem wide, with a full-width "Try again" button and the status link as a text link. Its title is `<heading> - <suite name>`, or `<heading> - <title>` without a suite. `theme_css` can now override `--radius`, and `--font-display` sets the heading and wordmark font.
+
+### Added
+
+- modules/error-pages: optional `suite` (a navigation bar with a script-free app switcher), `current_app`, `icon_svg` (served at `/_errors/icon.svg`) and `fonts` (served from `/_errors/fonts/`).
+
 ## v0.9.1
 
 ### Changed

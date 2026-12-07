@@ -1,8 +1,10 @@
 # error-pages
 
-Static CloudFront error pages for 502, 503 and 504: a private S3 bucket that only the named distribution can read, an origin access control, and one HTML page per code. The pages carry no script, follow the visitor's light or dark scheme, and offer a "Try again" link to `/` and an optional status link. CloudFront keeps the real status code, so monitors still see the failure. A custom error response applies to the whole distribution: an application's own 502, 503 or 504 body, such as a JSON API error, is replaced by these pages, so use the module only where those codes mean the origin is down.
+Static CloudFront error pages for 502, 503 and 504: a private S3 bucket that only the named distribution can read, an origin access control, and one HTML page per code. Each page is a centered card with a "Try again" link to `/` and an optional status link, titled `<heading> - <suite name>`, or `<heading> - <title>` without a suite. The pages carry no script and follow the visitor's light or dark scheme. CloudFront keeps the real status code, so monitors still see the failure. A custom error response applies to the whole distribution: an application's own 502, 503 or 504 body, such as a JSON API error, is replaced by these pages, so use the module only where those codes mean the origin is down.
 
 `theme_css` replaces the bundled tokens (`web/theme.css`); define every custom property the bundled file defines.
+
+`suite` adds a navigation bar: `icon_svg` and the suite's name linking to its home, then Home and each app, with `current_app` marked. Below 40rem the app links fold into a disclosure menu. `icon_svg` and `fonts` are served under `/_errors/`, which the same cache behavior and bucket policy cover. A content security policy on that behavior must allow inline styles and same-origin images and fonts.
 
 The caller's provider sets the region and default tags.
 
@@ -13,6 +15,13 @@ module "error_pages" {
   name             = "example"
   title            = "Example"
   distribution_arn = aws_cloudfront_distribution.this.arn
+
+  suite = {
+    name = "Example"
+    url  = "https://example.com/"
+    apps = [{ name = "Docs", url = "https://docs.example.com/" }]
+  }
+  current_app = "Docs"
 }
 
 data "aws_cloudfront_cache_policy" "caching_disabled" {
@@ -67,6 +76,8 @@ resource "aws_cloudfront_distribution" "this" {
 | [aws_s3_bucket_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_policy) | resource |
 | [aws_s3_bucket_public_access_block.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_public_access_block) | resource |
 | [aws_s3_bucket_server_side_encryption_configuration.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_server_side_encryption_configuration) | resource |
+| [aws_s3_object.fonts](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
+| [aws_s3_object.icon](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_s3_object.pages](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 
 ## Inputs
@@ -76,8 +87,12 @@ resource "aws_cloudfront_distribution" "this" {
 | distribution\_arn | ARN of the CloudFront distribution that serves the pages; the bucket policy grants read to it alone (string). | `string` | n/a | yes |
 | name | Prefix for the bucket (name-error-pages) and the origin access control (name-errors), lowercase letters, digits and hyphens (string). | `string` | n/a | yes |
 | title | Name shown on the page, such as the service's name (string). It is HTML-escaped. | `string` | n/a | yes |
+| current\_app | Name of the suite app these pages belong to (string), which the switcher marks as current; null marks none. | `string` | `null` | no |
+| fonts | Web fonts served from /\_errors/fonts/ and declared on the pages (list of objects); theme\_css names the families it uses. | ```list(object({ family = string weight = number woff2_base64 = string }))``` | `[]` | no |
+| icon\_svg | SVG markup served at /\_errors/icon.svg as the favicon and the suite bar's mark (string); null shows neither. | `string` | `null` | no |
 | status\_url | Extra link on the page to a status page (string), a path starting with / or an https:// URL; null shows none. | `string` | `null` | no |
-| theme\_css | Stylesheet that replaces the bundled neutral light and dark tokens (string); null keeps them. It sets the custom properties --bg, --fg, --muted, --surface, --border, --accent, --accent-fg and --focus on :root, and optionally --font-body. | `string` | `null` | no |
+| suite | Suite bar above the card (object): the suite's name, its home url, and the apps listed after Home in the order given; every url is a path starting with / or an https:// URL. null shows no bar. | ```object({ name = string url = string apps = optional(list(object({ name = string url = string })), []) })``` | `null` | no |
+| theme\_css | Stylesheet that replaces the bundled neutral light and dark tokens (string); null keeps them. It sets the custom properties --bg, --surface, --text, --muted, --border, --accent, --on-accent and --focus on :root, and optionally --font-body, --font-display and --radius. | `string` | `null` | no |
 
 ## Outputs
 
