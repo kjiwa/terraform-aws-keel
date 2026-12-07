@@ -24,7 +24,7 @@ variable "theme_css" {
   default     = null
 
   validation {
-    condition     = var.theme_css == null || !strcontains(lower(coalesce(var.theme_css, "")), "</")
+    condition     = var.theme_css == null || !strcontains(try(lower(var.theme_css), ""), "</")
     error_message = "theme_css must not contain a closing tag, because it is inlined in a style element."
   }
 }
@@ -35,7 +35,7 @@ variable "status_url" {
   default     = null
 
   validation {
-    condition     = var.status_url == null || can(regex("^(/|https://)", coalesce(var.status_url, "/")))
-    error_message = "status_url must start with / or https://, so the link cannot be a script or plaintext URL."
+    condition     = var.status_url == null || can(regex("^(/($|[^/\\\\])|https://[^/])", var.status_url))
+    error_message = "status_url must be a path starting with a single / or an https:// URL, so the link cannot be a script, plaintext or protocol-relative URL."
   }
 }

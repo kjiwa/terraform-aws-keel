@@ -1,6 +1,6 @@
 # error-pages
 
-Static CloudFront error pages for 502, 503 and 504: a private S3 bucket that only the named distribution can read, an origin access control, and one HTML page per code. The pages carry no script, follow the visitor's light or dark scheme, and offer a "Try again" link to `/` and an optional status link. CloudFront keeps the real status code, so monitors still see the failure.
+Static CloudFront error pages for 502, 503 and 504: a private S3 bucket that only the named distribution can read, an origin access control, and one HTML page per code. The pages carry no script, follow the visitor's light or dark scheme, and offer a "Try again" link to `/` and an optional status link. CloudFront keeps the real status code, so monitors still see the failure. A custom error response applies to the whole distribution: an application's own 502, 503 or 504 body, such as a JSON API error, is replaced by these pages, so use the module only where those codes mean the origin is down.
 
 `theme_css` replaces the bundled tokens (`web/theme.css`); define every custom property the bundled file defines.
 

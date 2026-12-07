@@ -14,7 +14,7 @@ locals {
     }
   }
 
-  theme_css = coalesce(var.theme_css, file("${path.module}/web/theme.css"))
+  theme_css = var.theme_css == null ? file("${path.module}/web/theme.css") : var.theme_css
 
   # Terraform has no HTML escaper; "&" goes first so later entities survive.
   title      = replace(replace(replace(replace(replace(var.title, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), "\"", "&quot;"), "'", "&#39;")

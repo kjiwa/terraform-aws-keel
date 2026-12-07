@@ -188,3 +188,36 @@ run "name_too_long" {
 
   expect_failures = [var.name]
 }
+
+run "status_url_protocol_relative" {
+  command = plan
+
+  variables {
+    status_url = "//other.example/"
+  }
+
+  expect_failures = [var.status_url]
+}
+
+run "theme_css_empty_replaces_the_bundled_tokens" {
+  command = apply
+
+  variables {
+    theme_css = ""
+  }
+
+  assert {
+    condition     = alltrue([for o in aws_s3_object.pages : !strcontains(o.content, "prefers-color-scheme: dark")])
+    error_message = "An empty theme_css must not fall back to the bundled tokens."
+  }
+}
+
+run "status_url_empty" {
+  command = plan
+
+  variables {
+    status_url = ""
+  }
+
+  expect_failures = [var.status_url]
+}
