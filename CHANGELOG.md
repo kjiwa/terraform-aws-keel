@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.0
+
+### Added
+
+- modules/error-pages: private S3 bucket (SSE-S3, TLS-only) read by one CloudFront distribution through an origin access control, holding `_errors/502.html`, `503.html` and `504.html`. The pages have no script, follow the light or dark scheme, reload after `retry_seconds` (default 15), link to `/` and optionally to `status_url`, and take a `theme_css` that replaces the bundled tokens. Outputs `origin`, `path_pattern` and `custom_error_responses` (real status kept, 10 s error caching) plug into the distribution's origin, ordered behavior and `custom_error_response` blocks.
+
 ## v0.8.0
 
 ### Added
