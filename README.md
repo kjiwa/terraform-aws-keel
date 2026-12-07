@@ -1,6 +1,6 @@
 # terraform-aws-keel
 
-Shared Terraform modules and scripts for single-instance AWS apps: audit, finops, DNS, state, and backup governance, plus the encrypted data volume with its AWS Backup plan, an AMI updater for Auto Scaling groups, the CloudFront VPC-origin repoint for a replaced instance, and read-only Spot rightsize and memory-fit checks that apps vendor onto their instances. Each app keeps its own compute, edge and delivery: what serves the origin and how releases reach the instance differ between apps and are not shared.
+Shared Terraform modules and scripts for single-instance AWS apps: audit, finops, DNS, state, and backup governance, plus the encrypted data volume with its AWS Backup plan, an AMI updater and a memory-floor function for Auto Scaling groups, the CloudFront VPC-origin repoint for a replaced instance, and read-only Spot rightsize and memory-fit checks that apps vendor onto their instances. Each app keeps its own compute, edge and delivery: what serves the origin and how releases reach the instance differ between apps and are not shared.
 
 ## Modules
 
@@ -12,6 +12,7 @@ Shared Terraform modules and scripts for single-instance AWS apps: audit, finops
 | [`modules/state-bucket`](modules/state-bucket) | S3 bucket for Terraform state: versioned, TLS-only, optional KMS. |
 | [`modules/backup-vault-account`](modules/backup-vault-account) | Backup-account side of cross-account AWS Backup: KMS key, copy-in vault, optional Vault Lock, restore role. |
 | [`modules/ami-updater`](modules/ami-updater) | Daily Lambda that writes launch template versions for the newest AL2023 AMI, points the Auto Scaling group at them, and starts an instance refresh only when a running AMI is too old. |
+| [`modules/memory-floor`](modules/memory-floor) | Lambda an instance invokes to move an Auto Scaling group's memory floor, so the instance never holds the permissions that `UpdateAutoScalingGroup` requires. |
 | [`modules/vpc-origin-repoint`](modules/vpc-origin-repoint) | CloudFront VPC origins that follow an Auto Scaling group's instance: a Lambda repoints them on every replacement, within its own runtime budget. |
 | [`modules/data-volume`](modules/data-volume) | Encrypted EBS data volume with an AWS Backup plan: local, cross-region or cross-account copies, AWS-managed or customer-managed vault keys. |
 

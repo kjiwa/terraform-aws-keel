@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.0
+
+### Added
+
+- modules/memory-floor: Lambda that moves an Auto Scaling group's memory floor (`MemoryMiB.Min` on every override of the mixed instances policy) when invoked with `{"floor": MIB}`, so an instance can request a resize without holding `UpdateAutoScalingGroup` and the launch permissions AWS requires with it. It rejects a floor that is not a power of two within `memory_mib`, and refuses a group whose overrides disagree.
+
 ## v0.7.0
 
 ### Added
