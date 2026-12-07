@@ -22,6 +22,9 @@ resource "aws_s3_bucket_ownership_controls" "this" {
   }
 }
 
+# SSE-S3 on purpose: the objects are public error pages, and a CMK would add
+# $1 a month and a CloudFront key grant for nothing they protect.
+#trivy:ignore:AWS-0132
 resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
   bucket = aws_s3_bucket.this.id
 
