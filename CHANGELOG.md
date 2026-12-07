@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.10.2
+
+### Fixed
+
+- modules/error-pages: "Try again" reloads the address that failed instead of going to `/`.
+
 ## v0.10.1
 
 ### Fixed
