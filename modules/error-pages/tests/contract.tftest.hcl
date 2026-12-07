@@ -117,7 +117,7 @@ run "page_structure" {
       strcontains(o.content, "<meta name=\"color-scheme\" content=\"light dark\">"),
       strcontains(o.content, "<h1>"),
       strcontains(o.content, "font-family: var(--font-body)"),
-      strcontains(o.content, "href=\"/\""),
+      strcontains(o.content, "href=\"\">Try again</a>"),
       !strcontains(o.content, "<script"),
       !strcontains(o.content, "class=\"status-link\""),
     ])])
@@ -264,7 +264,7 @@ run "without_suite" {
       !strcontains(o.content, "<img"),
       strcontains(o.content, "<title>Temporarily unavailable - Demo Service</title>"),
       strcontains(o.content, "class=\"gate\""),
-      strcontains(o.content, "class=\"button primary\" href=\"/\""),
+      strcontains(o.content, "class=\"button primary\" href=\"\""),
     ])])
     error_message = "Without suite, icon_svg and fonts the page is the gate card alone, titled with the heading and the service name."
   }
