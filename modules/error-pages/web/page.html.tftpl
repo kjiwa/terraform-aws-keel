@@ -81,7 +81,8 @@ h1 { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: va
   border-color: color-mix(in srgb, var(--accent) 85%, var(--text));
   background: color-mix(in srgb, var(--accent) 85%, var(--text));
 }
-.gate-note { margin: var(--space-3) 0 0; font-size: var(--text-sm); }
+/* The link's 44px target already pads the card's lower edge. */
+.gate-note { margin: var(--space-2) 0 calc(-1 * var(--space-2)); font-size: var(--text-sm); }
 .status-link {
   display: inline-flex;
   align-items: center;

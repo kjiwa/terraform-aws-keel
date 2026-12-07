@@ -35,7 +35,7 @@ variable "status_url" {
   default     = null
 
   validation {
-    condition     = var.status_url == null || can(regex("^(/($|[^/\\\\])|https://[^/])", var.status_url))
+    condition     = var.status_url == null || can(regex("^(/($|[^/\\\\\\s])|https://[^/\\s])\\S*$", var.status_url))
     error_message = "status_url must be a path starting with a single / or an https:// URL, so the link cannot be a script, plaintext or protocol-relative URL."
   }
 }
@@ -45,18 +45,23 @@ variable "suite" {
   type = object({
     name = string
     url  = string
-    apps = list(object({
+    apps = optional(list(object({
       name = string
       url  = string
-    }))
+    })), [])
   })
   default = null
 
   validation {
     condition = var.suite == null || try(alltrue([
-      for url in concat([var.suite.url], var.suite.apps[*].url) : can(regex("^(/($|[^/\\\\])|https://[^/])", url))
+      for url in concat([var.suite.url], var.suite.apps[*].url) : can(regex("^(/($|[^/\\\\\\s])|https://[^/\\s])\\S*$", url))
     ]), false)
     error_message = "Every suite url must be a path starting with a single / or an https:// URL, so a link cannot be a script, plaintext or protocol-relative URL."
+  }
+
+  validation {
+    condition     = var.suite == null || try(alltrue([for name in concat([var.suite.name], var.suite.apps[*].name) : length(name) > 0]), false)
+    error_message = "The suite and every app in it need a name, because the bar shows it."
   }
 }
 
@@ -77,7 +82,7 @@ variable "icon_svg" {
   default     = null
 
   validation {
-    condition     = var.icon_svg == null || !can(regex("(?i)<script|<foreignObject|\\son\\w+\\s*=", var.icon_svg))
+    condition     = var.icon_svg == null || !can(regex("(?i)<([\\w.-]+:)?(script|foreignObject)|javascript:|\\son\\w+\\s*=", var.icon_svg))
     error_message = "icon_svg must not contain a script, a foreignObject or an event handler attribute, because the file is served from the application's origin."
   }
 }
@@ -89,7 +94,8 @@ variable "fonts" {
     weight       = number
     woff2_base64 = string
   }))
-  default = []
+  default  = []
+  nullable = false
 
   validation {
     condition     = alltrue([for font in var.fonts : can(regex("^[A-Za-z0-9 ._-]{1,40}$", font.family))])

@@ -91,7 +91,7 @@ resource "aws_cloudfront_distribution" "this" {
 | fonts | Web fonts served from /\_errors/fonts/ and declared on the pages (list of objects); theme\_css names the families it uses. | ```list(object({ family = string weight = number woff2_base64 = string }))``` | `[]` | no |
 | icon\_svg | SVG markup served at /\_errors/icon.svg as the favicon and the suite bar's mark (string); null shows neither. | `string` | `null` | no |
 | status\_url | Extra link on the page to a status page (string), a path starting with / or an https:// URL; null shows none. | `string` | `null` | no |
-| suite | Suite bar above the card (object): the suite's name, its home url, and the apps listed after Home in the order given; every url is a path starting with / or an https:// URL. null shows no bar. | ```object({ name = string url = string apps = list(object({ name = string url = string })) })``` | `null` | no |
+| suite | Suite bar above the card (object): the suite's name, its home url, and the apps listed after Home in the order given; every url is a path starting with / or an https:// URL. null shows no bar. | ```object({ name = string url = string apps = optional(list(object({ name = string url = string })), []) })``` | `null` | no |
 | theme\_css | Stylesheet that replaces the bundled neutral light and dark tokens (string); null keeps them. It sets the custom properties --bg, --surface, --text, --muted, --border, --accent, --on-accent and --focus on :root, and optionally --font-body, --font-display and --radius. | `string` | `null` | no |
 
 ## Outputs

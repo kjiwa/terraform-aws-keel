@@ -488,3 +488,36 @@ run "font_base64" {
 
   expect_failures = [var.fonts]
 }
+
+run "icon_svg_prefixed_script" {
+  command = plan
+
+  variables {
+    icon_svg = "<svg xmlns:s=\"http://www.w3.org/2000/svg\"><s:script>1</s:script></svg>"
+  }
+
+  expect_failures = [var.icon_svg]
+}
+
+run "suite_url_with_tab" {
+  command = plan
+
+  variables {
+    suite = { name = "Example", url = "/\t/other.example" }
+  }
+
+  expect_failures = [var.suite]
+}
+
+run "null_fonts_means_none" {
+  command = plan
+
+  variables {
+    fonts = null
+  }
+
+  assert {
+    condition     = length(aws_s3_object.fonts) == 0
+    error_message = "A null fonts input uploads no font."
+  }
+}
