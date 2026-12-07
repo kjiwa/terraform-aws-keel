@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.10.1
+
+### Fixed
+
+- modules/error-pages: in forced-colors mode the app switcher underlined every app, not only the current one.
+
 ## v0.10.0
 
 ### Changed
