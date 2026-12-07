@@ -14,7 +14,7 @@ Shared Terraform modules and scripts for single-instance AWS apps: audit, finops
 | [`modules/ami-updater`](modules/ami-updater) | Daily Lambda that writes launch template versions for the newest AL2023 AMI, points the Auto Scaling group at them, and starts an instance refresh only when a running AMI is too old. |
 | [`modules/memory-floor`](modules/memory-floor) | Lambda an instance invokes to move an Auto Scaling group's memory floor, so the instance never holds the permissions that `UpdateAutoScalingGroup` requires. |
 | [`modules/vpc-origin-repoint`](modules/vpc-origin-repoint) | CloudFront VPC origins that follow an Auto Scaling group's instance: a Lambda repoints them on every replacement, within its own runtime budget. |
-| [`modules/error-pages`](modules/error-pages) | Static 502, 503 and 504 pages for a CloudFront distribution: private S3 bucket with OAC, script-free light and dark HTML that retries itself, optional theme and status link. |
+| [`modules/error-pages`](modules/error-pages) | Static 502, 503 and 504 pages for a CloudFront distribution: private S3 bucket with OAC, script-free light and dark HTML with a retry link, optional theme and status link. |
 | [`modules/data-volume`](modules/data-volume) | Encrypted EBS data volume with an AWS Backup plan: local, cross-region or cross-account copies, AWS-managed or customer-managed vault keys. |
 
 ## Scripts

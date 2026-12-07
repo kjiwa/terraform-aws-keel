@@ -29,17 +29,6 @@ variable "theme_css" {
   }
 }
 
-variable "retry_seconds" {
-  description = "Seconds before the page reloads itself (number)."
-  type        = number
-  default     = 15
-
-  validation {
-    condition     = var.retry_seconds >= 5 && var.retry_seconds <= 300
-    error_message = "retry_seconds must be between 5 and 300, so the page neither hammers the origin nor stays stale."
-  }
-}
-
 variable "status_url" {
   description = "Extra link on the page to a status page (string), a path starting with / or an https:// URL; null shows none."
   type        = string

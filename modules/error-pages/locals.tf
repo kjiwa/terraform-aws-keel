@@ -2,15 +2,15 @@ locals {
   codes = {
     "502" = {
       heading = "Temporarily unavailable"
-      text    = "The service is restarting or cannot be reached. It usually returns within a few minutes."
+      text    = "The service is restarting or cannot be reached. It usually returns within a few minutes. Try again then."
     }
     "503" = {
       heading = "Temporarily unavailable"
-      text    = "The service is temporarily unavailable. Please try again in a moment."
+      text    = "The service is temporarily unavailable. Please try again in a few minutes."
     }
     "504" = {
       heading = "Temporarily unavailable"
-      text    = "The service is restarting or cannot be reached. It usually returns within a few minutes."
+      text    = "The service is restarting or cannot be reached. It usually returns within a few minutes. Try again then."
     }
   }
 

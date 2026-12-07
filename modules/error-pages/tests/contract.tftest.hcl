@@ -108,13 +108,11 @@ run "hostile_inputs_are_escaped" {
 run "page_structure" {
   command = apply
 
-  variables {
-    retry_seconds = 30
-  }
-
   assert {
     condition = alltrue([for o in aws_s3_object.pages : alltrue([
-      strcontains(o.content, "<meta http-equiv=\"refresh\" content=\"30\">"),
+      !strcontains(o.content, "http-equiv"),
+      !strcontains(o.content, "reloads itself"),
+      strcontains(o.content, "Try again"),
       strcontains(o.content, "<meta name=\"viewport\""),
       strcontains(o.content, "<meta name=\"color-scheme\" content=\"light dark\">"),
       strcontains(o.content, "<h1>"),
@@ -122,7 +120,7 @@ run "page_structure" {
       !strcontains(o.content, "<script"),
       !strcontains(o.content, "class=\"status-link\""),
     ])])
-    error_message = "Pages need the refresh, viewport and color-scheme metas, an h1 and a retry link, and no script or status link by default."
+    error_message = "Pages need the viewport and color-scheme metas, an h1 and a retry link, and no refresh, script or status link by default."
   }
 }
 
@@ -156,26 +154,6 @@ run "theme_cannot_close_style" {
   }
 
   expect_failures = [var.theme_css]
-}
-
-run "retry_seconds_too_low" {
-  command = plan
-
-  variables {
-    retry_seconds = 4
-  }
-
-  expect_failures = [var.retry_seconds]
-}
-
-run "retry_seconds_too_high" {
-  command = plan
-
-  variables {
-    retry_seconds = 301
-  }
-
-  expect_failures = [var.retry_seconds]
 }
 
 run "status_url_scheme" {

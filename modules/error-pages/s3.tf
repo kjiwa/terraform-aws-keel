@@ -70,11 +70,10 @@ resource "aws_s3_object" "pages" {
   cache_control = "no-store"
 
   content = templatefile("${path.module}/web/page.html.tftpl", {
-    title         = local.title
-    heading       = each.value.heading
-    text          = each.value.text
-    theme_css     = local.theme_css
-    retry_seconds = var.retry_seconds
-    status_url    = local.status_url
+    title      = local.title
+    heading    = each.value.heading
+    text       = each.value.text
+    theme_css  = local.theme_css
+    status_url = local.status_url
   })
 }

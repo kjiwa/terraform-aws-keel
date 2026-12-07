@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="refresh" content="${retry_seconds}">
 <title>${title}</title>
 <style>
 ${theme_css}
@@ -55,7 +54,6 @@ a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }
 .retry { background: var(--accent); color: var(--accent-fg); text-decoration: none; }
 .status-link { border: 1px solid var(--border); text-decoration: none; }
-.note { margin: var(--space-3) 0 0; color: var(--muted); font-size: 0.875rem; }
 </style>
 </head>
 <body>
@@ -69,7 +67,6 @@ a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 <a class="status-link" href="${status_url}">Service status</a>
 %{ endif ~}
 </div>
-<p class="note">This page reloads itself every ${retry_seconds} seconds.</p>
 </main>
 </body>
 </html>

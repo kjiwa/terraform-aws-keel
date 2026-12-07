@@ -1,6 +1,6 @@
 # error-pages
 
-Static CloudFront error pages for 502, 503 and 504: a private S3 bucket that only the named distribution can read, an origin access control, and one HTML page per code. The pages carry no script, follow the visitor's light or dark scheme, reload themselves after `retry_seconds`, and offer a "Try again" link to `/` and an optional status link. CloudFront keeps the real status code, so monitors still see the failure.
+Static CloudFront error pages for 502, 503 and 504: a private S3 bucket that only the named distribution can read, an origin access control, and one HTML page per code. The pages carry no script, follow the visitor's light or dark scheme, and offer a "Try again" link to `/` and an optional status link. CloudFront keeps the real status code, so monitors still see the failure.
 
 `theme_css` replaces the bundled tokens (`web/theme.css`); define every custom property the bundled file defines.
 
@@ -76,7 +76,6 @@ resource "aws_cloudfront_distribution" "this" {
 | distribution\_arn | ARN of the CloudFront distribution that serves the pages; the bucket policy grants read to it alone (string). | `string` | n/a | yes |
 | name | Prefix for the bucket (name-error-pages) and the origin access control (name-errors), lowercase letters, digits and hyphens (string). | `string` | n/a | yes |
 | title | Name shown on the page, such as the service's name (string). It is HTML-escaped. | `string` | n/a | yes |
-| retry\_seconds | Seconds before the page reloads itself (number). | `number` | `15` | no |
 | status\_url | Extra link on the page to a status page (string), a path starting with / or an https:// URL; null shows none. | `string` | `null` | no |
 | theme\_css | Stylesheet that replaces the bundled neutral light and dark tokens (string); null keeps them. It sets the custom properties --bg, --fg, --muted, --surface, --border, --accent, --accent-fg and --focus on :root. | `string` | `null` | no |
 
