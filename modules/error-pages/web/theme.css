@@ -1,23 +1,23 @@
 :root {
   --bg: #ffffff;
-  --fg: #1a1a1a;
+  --text: #1a1a1a;
   --muted: #4d4d4d;
   --surface: #f4f4f5;
   --border: #767676;
   --accent: #1d4ed8;
-  --accent-fg: #ffffff;
+  --on-accent: #ffffff;
   --focus: #1d4ed8;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #121212;
-    --fg: #f2f2f2;
+    --text: #f2f2f2;
     --muted: #b8b8b8;
     --surface: #1e1e1f;
     --border: #8a8a8a;
     --accent: #8ab4ff;
-    --accent-fg: #0b1220;
+    --on-accent: #0b1220;
     --focus: #8ab4ff;
   }
 }

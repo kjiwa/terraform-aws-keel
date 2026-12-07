@@ -116,7 +116,7 @@ run "page_structure" {
       strcontains(o.content, "<meta name=\"viewport\""),
       strcontains(o.content, "<meta name=\"color-scheme\" content=\"light dark\">"),
       strcontains(o.content, "<h1>"),
-      strcontains(o.content, "var(--font-body, system-ui, sans-serif)"),
+      strcontains(o.content, "font-family: var(--font-body)"),
       strcontains(o.content, "href=\"/\""),
       !strcontains(o.content, "<script"),
       !strcontains(o.content, "class=\"status-link\""),
@@ -221,4 +221,270 @@ run "status_url_empty" {
   }
 
   expect_failures = [var.status_url]
+}
+
+run "token_names" {
+  command = apply
+
+  assert {
+    condition = alltrue([for o in aws_s3_object.pages : alltrue([
+      strcontains(o.content, "var(--text)"),
+      strcontains(o.content, "var(--on-accent)"),
+      strcontains(o.content, "--text:"),
+      strcontains(o.content, "--on-accent:"),
+      !strcontains(o.content, "--fg"),
+      !strcontains(o.content, "--accent-fg"),
+    ])])
+    error_message = "The page and the bundled theme must use --text and --on-accent, not --fg and --accent-fg."
+  }
+}
+
+run "theme_follows_the_page_defaults" {
+  command = apply
+
+  variables {
+    theme_css = ":root { --radius: 0; }"
+  }
+
+  assert {
+    condition     = alltrue([for o in aws_s3_object.pages : length(split(":root { --radius: 0; }", o.content)) == 2 && !strcontains(split(":root { --radius: 0; }", o.content)[1], "--radius:")])
+    error_message = "theme_css must come after the page's own token defaults, so it can override them."
+  }
+}
+
+run "without_suite" {
+  command = apply
+
+  assert {
+    condition = alltrue([for o in aws_s3_object.pages : alltrue([
+      !strcontains(o.content, "<header"),
+      !strcontains(o.content, "<nav"),
+      !strcontains(o.content, "@font-face"),
+      !strcontains(o.content, "rel=\"icon\""),
+      !strcontains(o.content, "<img"),
+      strcontains(o.content, "<title>Temporarily unavailable - Demo Service</title>"),
+      strcontains(o.content, "class=\"gate\""),
+      strcontains(o.content, "class=\"button primary\" href=\"/\""),
+    ])])
+    error_message = "Without suite, icon_svg and fonts the page is the gate card alone, titled with the heading and the service name."
+  }
+
+  assert {
+    condition     = length(aws_s3_object.icon) == 0 && length(aws_s3_object.fonts) == 0
+    error_message = "No icon or font object may exist by default."
+  }
+}
+
+run "suite_bar" {
+  command = apply
+
+  variables {
+    suite = {
+      name = "Example Suite"
+      url  = "https://example.com/"
+      apps = [
+        { name = "Docs", url = "https://docs.example.com/" },
+        { name = "Mail", url = "https://mail.example.com/" },
+      ]
+    }
+    current_app = "Docs"
+  }
+
+  assert {
+    condition = alltrue([for o in aws_s3_object.pages : alltrue([
+      strcontains(o.content, "<header class=\"suite-bar\">"),
+      strcontains(o.content, "<a class=\"suite-home\" href=\"https://example.com/\">"),
+      strcontains(o.content, "<span class=\"suite-name\">Example Suite</span>"),
+      strcontains(o.content, "<nav class=\"suite-switcher\" aria-label=\"Apps\">"),
+      strcontains(o.content, "<details class=\"suite-menu\">"),
+      strcontains(o.content, "<title>Temporarily unavailable - Example Suite</title>"),
+      !strcontains(o.content, "<img"),
+      !strcontains(o.content, "<script"),
+    ])])
+    error_message = "With suite the page carries the bar, a script-free switcher and a title ending in the suite name."
+  }
+
+  assert {
+    condition = alltrue([for o in aws_s3_object.pages :
+      length(regexall("(?s)>Home</span>.*?>Docs</span>.*?>Mail</span>", o.content)) == 2
+    ])
+    error_message = "The wide and folded switchers must both list Home, then the apps in the order given."
+  }
+
+  assert {
+    condition = alltrue([for o in aws_s3_object.pages :
+      length(regexall("aria-current=\"true\"", o.content)) == 2 &&
+      length(regexall("href=\"https://docs.example.com/\" aria-current=\"true\"", o.content)) == 2
+    ])
+    error_message = "Only the current app is marked, in both switchers."
+  }
+}
+
+run "suite_without_current_app" {
+  command = apply
+
+  variables {
+    suite = {
+      name = "<b>&"
+      url  = "https://example.com/?a=1&b=2"
+      apps = [{ name = "<i>", url = "/?q=\"x\"" }]
+    }
+  }
+
+  assert {
+    condition = alltrue([for o in aws_s3_object.pages : alltrue([
+      !strcontains(o.content, "aria-current=\""),
+      !strcontains(o.content, "<b>"),
+      !strcontains(o.content, "<i>"),
+      strcontains(o.content, "&lt;b&gt;&amp;"),
+      strcontains(o.content, "&lt;i&gt;"),
+      strcontains(o.content, "href=\"https://example.com/?a=1&amp;b=2\""),
+      strcontains(o.content, "href=\"/?q=&quot;x&quot;\""),
+      strcontains(o.content, ">Apps</span></summary>"),
+    ])])
+    error_message = "Suite values must be HTML-escaped, and no app is marked without current_app."
+  }
+}
+
+run "suite_url_scheme" {
+  command = plan
+
+  variables {
+    suite = { name = "Example", url = "javascript:alert(1)", apps = [] }
+  }
+
+  expect_failures = [var.suite]
+}
+
+run "suite_app_url_scheme" {
+  command = plan
+
+  variables {
+    suite = { name = "Example", url = "/", apps = [{ name = "Docs", url = "//other.example/" }] }
+  }
+
+  expect_failures = [var.suite]
+}
+
+run "current_app_unknown" {
+  command = plan
+
+  variables {
+    suite       = { name = "Example", url = "/", apps = [{ name = "Docs", url = "/docs/" }] }
+    current_app = "Mail"
+  }
+
+  expect_failures = [var.current_app]
+}
+
+run "current_app_without_suite" {
+  command = plan
+
+  variables {
+    current_app = "Docs"
+  }
+
+  expect_failures = [var.current_app]
+}
+
+run "icon" {
+  command = apply
+
+  variables {
+    icon_svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
+    suite    = { name = "Example", url = "/", apps = [] }
+  }
+
+  assert {
+    condition     = aws_s3_object.icon[0].key == "_errors/icon.svg" && aws_s3_object.icon[0].content_type == "image/svg+xml" && aws_s3_object.icon[0].content == var.icon_svg
+    error_message = "The icon must be served from _errors/icon.svg as SVG."
+  }
+
+  assert {
+    condition     = alltrue([for o in aws_s3_object.pages : strcontains(o.content, "<link rel=\"icon\" href=\"/_errors/icon.svg\" type=\"image/svg+xml\">") && strcontains(o.content, "<img class=\"suite-mark\" src=\"/_errors/icon.svg\" alt=\"\"")])
+    error_message = "The icon must be the favicon and the bar's mark."
+  }
+}
+
+run "icon_with_script" {
+  command = plan
+
+  variables {
+    icon_svg = "<svg><SCRIPT>x</SCRIPT></svg>"
+  }
+
+  expect_failures = [var.icon_svg]
+}
+
+run "icon_with_foreign_object" {
+  command = plan
+
+  variables {
+    icon_svg = "<svg><foreignObject/></svg>"
+  }
+
+  expect_failures = [var.icon_svg]
+}
+
+run "icon_with_handler" {
+  command = plan
+
+  variables {
+    icon_svg = "<svg onload = \"x()\"/>"
+  }
+
+  expect_failures = [var.icon_svg]
+}
+
+run "fonts" {
+  command = apply
+
+  variables {
+    fonts = [
+      { family = "Example Mono", weight = 400, woff2_base64 = "d09GMg==" },
+      { family = "Example Mono", weight = 700, woff2_base64 = "d09GMg==" },
+    ]
+  }
+
+  assert {
+    condition = toset(keys(aws_s3_object.fonts)) == toset(["_errors/fonts/example-mono-400.woff2", "_errors/fonts/example-mono-700.woff2"]) && alltrue([
+      for key, o in aws_s3_object.fonts : o.key == key && o.content_type == "font/woff2" && o.content_base64 == "d09GMg=="
+    ])
+    error_message = "Each font must be uploaded under _errors/fonts/ as font/woff2, where the bucket policy grants read."
+  }
+
+  assert {
+    condition     = alltrue([for o in aws_s3_object.pages : strcontains(o.content, "@font-face { font-family: \"Example Mono\"; font-weight: 700; font-display: swap; src: url(\"/_errors/fonts/example-mono-700.woff2\") format(\"woff2\"); }")])
+    error_message = "Every font needs a @font-face pointing at its file."
+  }
+}
+
+run "font_family_hostile" {
+  command = plan
+
+  variables {
+    fonts = [{ family = "x\"; }</style>", weight = 400, woff2_base64 = "d09GMg==" }]
+  }
+
+  expect_failures = [var.fonts]
+}
+
+run "font_weight" {
+  command = plan
+
+  variables {
+    fonts = [{ family = "Example", weight = 450, woff2_base64 = "d09GMg==" }]
+  }
+
+  expect_failures = [var.fonts]
+}
+
+run "font_base64" {
+  command = plan
+
+  variables {
+    fonts = [{ family = "Example", weight = 400, woff2_base64 = "not base64" }]
+  }
+
+  expect_failures = [var.fonts]
 }

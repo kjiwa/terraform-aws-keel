@@ -4,69 +4,248 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>${title}</title>
+<title>${heading} - ${suite == null ? title : suite.name}</title>
+%{ if has_icon ~}
+<link rel="icon" href="/_errors/icon.svg" type="image/svg+xml">
+%{ endif ~}
 <style>
-${theme_css}
+%{ for font in fonts ~}
+@font-face { font-family: "${font.family}"; font-weight: ${font.weight}; font-display: swap; src: url("/${font.file}") format("woff2"); }
+%{ endfor ~}
 :root {
-  --space-1: 0.5rem;
-  --space-2: 1rem;
-  --space-3: 1.5rem;
-  --space-4: 2.5rem;
+  color-scheme: light dark;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 1rem;
+  --space-4: 1.5rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-xl: 1.5rem;
+  --font-body: system-ui, sans-serif;
+  --font-display: system-ui, sans-serif;
   --radius: 0.5rem;
-  --text-base: 1rem;
-  --text-title: 1.75rem;
   --target: 2.75rem;
+  --gate-width: 26rem;
 }
 * { box-sizing: border-box; }
 body {
+  display: flex;
+  flex-direction: column;
   margin: 0;
   min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: var(--space-2);
+  min-height: 100dvh;
   background: var(--bg);
-  color: var(--fg);
-  font: var(--text-base)/1.5 var(--font-body, system-ui, sans-serif);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
+a:focus-visible,
+summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 main {
-  width: min(100%, 32rem);
+  display: flex;
+  flex: 1;
   padding: var(--space-4) var(--space-3);
-  background: var(--surface);
+}
+.gate {
+  width: min(100%, var(--gate-width));
+  margin: auto;
+  padding: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  background: var(--surface);
 }
-.service { margin: 0 0 var(--space-1); color: var(--muted); }
-h1 { margin: 0 0 var(--space-2); font-size: var(--text-title); line-height: 1.25; }
-p { margin: 0 0 var(--space-3); }
-.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
-a { color: var(--accent); }
-a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.retry, .status-link {
-  display: inline-flex;
+.service { margin: 0 0 var(--space-1); color: var(--muted); font-size: var(--text-sm); }
+h1 { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: var(--text-xl); }
+.lede { margin: 0 0 var(--space-4); color: var(--muted); }
+.button {
+  display: flex;
   align-items: center;
   justify-content: center;
+  width: 100%;
   min-height: var(--target);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+.button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.button.primary:hover {
+  border-color: color-mix(in srgb, var(--accent) 85%, var(--text));
+  background: color-mix(in srgb, var(--accent) 85%, var(--text));
+}
+.gate-note { margin: var(--space-3) 0 0; font-size: var(--text-sm); }
+.status-link {
+  display: inline-flex;
+  align-items: center;
   min-width: var(--target);
+  min-height: var(--target);
+  color: var(--accent);
+}
+%{ if suite != null ~}
+:root {
+  --mark: 1.75rem;
+  --bar: 3.5rem;
+  --menu-width: 13rem;
+}
+.suite-bar {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--bar);
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.suite-home {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: var(--target);
+  min-height: var(--target);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-decoration: none;
+}
+.suite-mark { flex: none; width: var(--mark); height: var(--mark); }
+.suite-name,
+.navlink span,
+.menu-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.suite-switcher { min-width: 0; }
+.suite-links,
+.menu-list { padding: 0; list-style: none; }
+.suite-links { display: flex; gap: var(--space-3); margin: 0 0 0 var(--space-3); }
+.suite-links li { display: flex; min-width: var(--target); }
+.navlink {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--target);
+  padding: 0 var(--space-1);
+  border-bottom: 3px solid transparent;
+  color: var(--text);
+  text-decoration: none;
+}
+.navlink[aria-current] { border-bottom-color: var(--accent); font-weight: 700; }
+.suite-menu { display: none; }
+.suite-menu summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: var(--menu-width);
+  min-width: var(--target);
+  min-height: var(--target);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  list-style: none;
+  cursor: pointer;
+}
+.suite-menu summary::-webkit-details-marker { display: none; }
+.suite-menu summary::after {
+  content: "";
+  flex: none;
+  margin: 0.3em 0 0 var(--space-2);
+  border: 0.3em solid transparent;
+  border-top-color: currentColor;
+}
+.menu-list {
+  position: absolute;
+  top: 100%;
+  left: var(--space-3);
+  z-index: 2;
+  width: var(--menu-width);
+  max-width: calc(100vw - 2 * var(--space-3));
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
   padding: 0 var(--space-3);
   border-radius: var(--radius);
-  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
 }
-.retry { background: var(--accent); color: var(--accent-fg); text-decoration: none; }
-.status-link { border: 1px solid var(--border); text-decoration: none; }
+.menu-item span { min-width: 0; }
+.menu-item:hover { background: var(--bg); }
+.menu-item[aria-current] {
+  border-radius: 0;
+  box-shadow: inset 3px 0 0 var(--accent);
+  font-weight: 700;
+}
+@media (width < 40rem) {
+  .suite-switcher { flex: none; }
+  .suite-links { display: none; }
+  .suite-menu { display: block; }
+}
+/* Hidden from sight only: the link keeps its name. */
+@media (width < 24rem) {
+  .suite-mark + .suite-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+%{ endif ~}
+</style>
+<style>
+${theme_css}
 </style>
 </head>
 <body>
+%{ if suite != null ~}
+<header class="suite-bar">
+<a class="suite-home" href="${suite.url}">%{ if has_icon }<img class="suite-mark" src="/_errors/icon.svg" alt="" width="28" height="28">%{ endif }<span class="suite-name">${suite.name}</span></a>
+<nav class="suite-switcher" aria-label="Apps">
+<ul class="suite-links">
+%{ for link in suite.links ~}
+<li><a class="navlink" href="${link.url}"%{ if link.current } aria-current="true"%{ endif }><span>${link.name}</span></a></li>
+%{ endfor ~}
+</ul>
+<details class="suite-menu">
+<summary><span class="menu-text">${suite.menu_label}</span></summary>
+<ul class="menu-list">
+%{ for link in suite.links ~}
+<li><a class="menu-item" href="${link.url}"%{ if link.current } aria-current="true"%{ endif }><span>${link.name}</span></a></li>
+%{ endfor ~}
+</ul>
+</details>
+</nav>
+</header>
+%{ endif ~}
 <main>
+<section class="gate">
 <p class="service">${title}</p>
 <h1>${heading}</h1>
-<p>${text}</p>
-<div class="actions">
-<a class="retry" href="/">Try again</a>
+<p class="lede">${text}</p>
+<a class="button primary" href="/">Try again</a>
 %{ if status_url != null ~}
-<a class="status-link" href="${status_url}">Service status</a>
+<p class="gate-note"><a class="status-link" href="${status_url}">Service status</a></p>
 %{ endif ~}
-</div>
+</section>
 </main>
 </body>
 </html>
