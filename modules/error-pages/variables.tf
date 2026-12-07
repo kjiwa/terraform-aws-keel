@@ -19,7 +19,7 @@ variable "title" {
 }
 
 variable "theme_css" {
-  description = "Stylesheet that replaces the bundled neutral light and dark tokens (string); null keeps them. It sets the custom properties --bg, --fg, --muted, --surface, --border, --accent, --accent-fg and --focus on :root."
+  description = "Stylesheet that replaces the bundled neutral light and dark tokens (string); null keeps them. It sets the custom properties --bg, --fg, --muted, --surface, --border, --accent, --accent-fg and --focus on :root, and optionally --font-body."
   type        = string
   default     = null
 

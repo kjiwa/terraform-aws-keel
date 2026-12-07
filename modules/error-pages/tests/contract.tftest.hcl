@@ -116,6 +116,7 @@ run "page_structure" {
       strcontains(o.content, "<meta name=\"viewport\""),
       strcontains(o.content, "<meta name=\"color-scheme\" content=\"light dark\">"),
       strcontains(o.content, "<h1>"),
+      strcontains(o.content, "var(--font-body, system-ui, sans-serif)"),
       strcontains(o.content, "href=\"/\""),
       !strcontains(o.content, "<script"),
       !strcontains(o.content, "class=\"status-link\""),
