@@ -1,5 +1,5 @@
 [tool.pytest.ini_options]
-testpaths = ["modules/ami-updater/lambda", "modules/vpc-origin-repoint/lambda"]
+testpaths = ["modules/ami-updater/lambda", "modules/memory-floor/lambda", "modules/vpc-origin-repoint/lambda"]
 
 [tool.ruff]
 target-version = "py313"
