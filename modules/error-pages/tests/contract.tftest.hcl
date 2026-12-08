@@ -340,7 +340,7 @@ run "suite_kit_precedes_theme" {
   }
 }
 
-run "suite_status_link_in_note" {
+run "suite_status_link_in_footer" {
   command = apply
 
   variables {
@@ -349,8 +349,29 @@ run "suite_status_link_in_note" {
   }
 
   assert {
-    condition     = alltrue([for o in aws_s3_object.pages : strcontains(o.content, "<p class=\"gate-note\"><a class=\"status-link\" href=\"/_status/\">Service status</a></p>\n</div>")])
-    error_message = "The status link is the gate-note, inside the gate-body."
+    condition = alltrue([for o in aws_s3_object.pages : alltrue([
+      strcontains(o.content, "</div>\n</section>\n<p class=\"gate-footer\"><a class=\"status-link\" href=\"/_status/\">Service status</a></p>\n</main>"),
+      !strcontains(o.content, "gate-note"),
+      !strcontains(o.content, ".gate-footer"),
+    ])])
+    error_message = "The status link is the gate-footer after the card, styled by the kit."
+  }
+}
+
+run "status_link_in_footer" {
+  command = apply
+
+  variables {
+    status_url = "/_status/"
+  }
+
+  assert {
+    condition = alltrue([for o in aws_s3_object.pages : alltrue([
+      strcontains(o.content, "</a>\n</section>\n<p class=\"gate-footer\"><a class=\"status-link\" href=\"/_status/\">Service status</a></p>\n</main>"),
+      !strcontains(o.content, "gate-note"),
+      strcontains(o.content, ".gate-footer {"),
+    ])])
+    error_message = "Without suite the status link is the gate-footer after the card, styled by the page."
   }
 }
 

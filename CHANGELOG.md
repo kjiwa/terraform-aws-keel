@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.12.0
+
+### Changed
+
+- modules/error-pages: the status link is a muted footer below the card, not a line inside it. With `suite`, `suite_css` must provide `.gate-footer`, so take a kit that has it.
+
 ## v0.11.0
 
 ### Changed
