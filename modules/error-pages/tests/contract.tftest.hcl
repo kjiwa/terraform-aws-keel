@@ -4,6 +4,7 @@ variables {
   name             = "demo"
   distribution_arn = "arn:aws:cloudfront::123456789012:distribution/EDEMO"
   title            = "Demo Service"
+  suite_css        = "/* suite-kit 1 */\n.kit-marker { color: red; }"
 }
 
 run "objects_and_origin" {
@@ -255,6 +256,10 @@ run "theme_follows_the_page_defaults" {
 run "without_suite" {
   command = apply
 
+  variables {
+    suite_css = null
+  }
+
   assert {
     condition = alltrue([for o in aws_s3_object.pages : alltrue([
       !strcontains(o.content, "<header"),
@@ -275,74 +280,94 @@ run "without_suite" {
   }
 }
 
-run "suite_bar" {
+run "suite_kit" {
   command = apply
 
   variables {
-    suite = {
-      name = "Example Suite"
-      url  = "https://example.com/"
-      apps = [
-        { name = "Docs", url = "https://docs.example.com/" },
-        { name = "Mail", url = "https://mail.example.com/" },
-      ]
-    }
-    current_app = "Docs"
+    suite = { name = "Example Suite", url = "https://example.com/" }
   }
 
   assert {
     condition = alltrue([for o in aws_s3_object.pages : alltrue([
+      strcontains(o.content, "/* suite-kit 1 */\n.kit-marker { color: red; }"),
       strcontains(o.content, "<header class=\"suite-bar\">"),
       strcontains(o.content, "<a class=\"suite-home\" href=\"https://example.com/\">"),
       strcontains(o.content, "<span class=\"suite-name\">Example Suite</span>"),
-      strcontains(o.content, "<nav class=\"suite-switcher\" aria-label=\"Apps\">"),
-      strcontains(o.content, "<details class=\"suite-menu\">"),
       strcontains(o.content, "<title>Temporarily unavailable - Example Suite</title>"),
+      strcontains(o.content, "<section class=\"gate\">\n<div class=\"gate-body\">"),
+      strcontains(o.content, "<a class=\"button primary\" href=\"\">Try again</a>"),
       !strcontains(o.content, "<img"),
       !strcontains(o.content, "<script"),
     ])])
-    error_message = "With suite the page carries the bar, a script-free switcher and a title ending in the suite name."
-  }
-
-  assert {
-    condition = alltrue([for o in aws_s3_object.pages :
-      length(regexall("(?s)>Home</span>.*?>Docs</span>.*?>Mail</span>", o.content)) == 2
-    ])
-    error_message = "The wide and folded switchers must both list Home, then the apps in the order given."
-  }
-
-  assert {
-    condition = alltrue([for o in aws_s3_object.pages :
-      length(regexall("aria-current=\"true\"", o.content)) == 2 &&
-      length(regexall("href=\"https://docs.example.com/\" aria-current=\"true\"", o.content)) == 2
-    ])
-    error_message = "Only the current app is marked, in both switchers."
-  }
-}
-
-run "suite_without_current_app" {
-  command = apply
-
-  variables {
-    suite = {
-      name = "<b>&"
-      url  = "https://example.com/?a=1&b=2"
-      apps = [{ name = "<i>", url = "/?q=\"x\"" }]
-    }
+    error_message = "With suite the page inlines the kit, carries the bar and puts the card's text in a gate-body."
   }
 
   assert {
     condition = alltrue([for o in aws_s3_object.pages : alltrue([
-      !strcontains(o.content, "aria-current=\""),
-      !strcontains(o.content, "<b>"),
-      !strcontains(o.content, "<i>"),
-      strcontains(o.content, "&lt;b&gt;&amp;"),
-      strcontains(o.content, "&lt;i&gt;"),
-      strcontains(o.content, "href=\"https://example.com/?a=1&amp;b=2\""),
-      strcontains(o.content, "href=\"/?q=&quot;x&quot;\""),
-      strcontains(o.content, ">Apps</span></summary>"),
+      !strcontains(o.content, "<nav"),
+      !strcontains(o.content, "<details"),
+      !strcontains(o.content, "suite-switch"),
+      !strcontains(o.content, "suite-menu"),
+      !strcontains(o.content, "suite-avatar"),
+      !strcontains(o.content, "navlink"),
+      !strcontains(o.content, "menu-list"),
     ])])
-    error_message = "Suite values must be HTML-escaped, and no app is marked without current_app."
+    error_message = "The bar holds the home link alone: no switcher, menu or account control."
+  }
+
+  assert {
+    condition = alltrue([for o in aws_s3_object.pages : alltrue([
+      !strcontains(o.content, ".gate {"),
+      !strcontains(o.content, ".button {"),
+      !strcontains(o.content, ".suite-bar {"),
+      length(regexall("kit-marker", o.content)) == 1,
+    ])])
+    error_message = "The page carries no gate, button or bar rules of its own beside the kit."
+  }
+}
+
+run "suite_kit_precedes_theme" {
+  command = apply
+
+  variables {
+    suite     = { name = "Example", url = "/" }
+    theme_css = ":root { --radius: 0; }"
+  }
+
+  assert {
+    condition     = alltrue([for o in aws_s3_object.pages : length(split(":root { --radius: 0; }", o.content)) == 2 && strcontains(split(":root { --radius: 0; }", o.content)[0], "kit-marker")])
+    error_message = "theme_css must come after the kit, so it can override the kit's scale."
+  }
+}
+
+run "suite_status_link_in_note" {
+  command = apply
+
+  variables {
+    suite      = { name = "Example", url = "/" }
+    status_url = "/_status/"
+  }
+
+  assert {
+    condition     = alltrue([for o in aws_s3_object.pages : strcontains(o.content, "<p class=\"gate-note\"><a class=\"status-link\" href=\"/_status/\">Service status</a></p>\n</div>")])
+    error_message = "The status link is the gate-note, inside the gate-body."
+  }
+}
+
+run "suite_escaped" {
+  command = apply
+
+  variables {
+    suite = { name = "<b>&", url = "https://example.com/?a=1&b=2" }
+  }
+
+  assert {
+    condition = alltrue([for o in aws_s3_object.pages : alltrue([
+      !strcontains(o.content, "<b>"),
+      strcontains(o.content, "&lt;b&gt;&amp;"),
+      strcontains(o.content, "href=\"https://example.com/?a=1&amp;b=2\""),
+    ])])
+    error_message = "Suite values must be HTML-escaped."
   }
 }
 
@@ -350,41 +375,72 @@ run "suite_url_scheme" {
   command = plan
 
   variables {
-    suite = { name = "Example", url = "javascript:alert(1)", apps = [] }
+    suite = { name = "Example", url = "javascript:alert(1)" }
   }
 
   expect_failures = [var.suite]
 }
 
-run "suite_app_url_scheme" {
+run "suite_without_name" {
   command = plan
 
   variables {
-    suite = { name = "Example", url = "/", apps = [{ name = "Docs", url = "//other.example/" }] }
+    suite = { name = "", url = "/" }
   }
 
   expect_failures = [var.suite]
 }
 
-run "current_app_unknown" {
+run "suite_requires_suite_css" {
   command = plan
 
   variables {
-    suite       = { name = "Example", url = "/", apps = [{ name = "Docs", url = "/docs/" }] }
-    current_app = "Mail"
+    suite     = { name = "Example", url = "/" }
+    suite_css = null
   }
 
-  expect_failures = [var.current_app]
+  expect_failures = [var.suite_css]
 }
 
-run "current_app_without_suite" {
+run "suite_css_wrong_first_line" {
   command = plan
 
   variables {
-    current_app = "Docs"
+    suite     = { name = "Example", url = "/" }
+    suite_css = "/* suite-kit 2 */\n.x {}"
   }
 
-  expect_failures = [var.current_app]
+  expect_failures = [var.suite_css]
+}
+
+run "suite_css_not_first_line" {
+  command = plan
+
+  variables {
+    suite_css = "\n/* suite-kit 1 */"
+  }
+
+  expect_failures = [var.suite_css]
+}
+
+run "suite_css_cannot_close_style" {
+  command = plan
+
+  variables {
+    suite     = { name = "Example", url = "/" }
+    suite_css = "/* suite-kit 1 */\n</style><b>"
+  }
+
+  expect_failures = [var.suite_css]
+}
+
+run "suite_css_ignored_without_suite" {
+  command = apply
+
+  assert {
+    condition     = alltrue([for o in aws_s3_object.pages : !strcontains(o.content, "kit-marker") && !strcontains(o.content, "suite-bar")])
+    error_message = "Without suite the kit is not inlined."
+  }
 }
 
 run "icon" {
@@ -392,7 +448,7 @@ run "icon" {
 
   variables {
     icon_svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
-    suite    = { name = "Example", url = "/", apps = [] }
+    suite    = { name = "Example", url = "/" }
   }
 
   assert {

@@ -4,7 +4,7 @@ Static CloudFront error pages for 502, 503 and 504: a private S3 bucket that onl
 
 `theme_css` replaces the bundled tokens (`web/theme.css`); define every custom property the bundled file defines.
 
-`suite` adds a navigation bar: `icon_svg` and the suite's name linking to its home, then Home and each app, with `current_app` marked. Below 40rem the app links fold into a disclosure menu. `icon_svg` and `fonts` are served under `/_errors/`, which the same cache behavior and bucket policy cover. A content security policy on that behavior must allow inline styles and same-origin images and fonts.
+`suite` adds a bar holding the home link alone: `icon_svg` and the suite's name. It needs `suite_css`, the suite kit stylesheet (its first line is `/* suite-kit 1 */`), which the page inlines and which styles the bar, the card and the buttons; `theme_css` still sets the colours and `--font-display`. Without `suite` the page carries its own card styles. `icon_svg` and `fonts` are served under `/_errors/`, which the same cache behavior and bucket policy cover. A content security policy on that behavior must allow inline styles and same-origin images and fonts.
 
 The caller's provider sets the region and default tags.
 
@@ -19,9 +19,8 @@ module "error_pages" {
   suite = {
     name = "Example"
     url  = "https://example.com/"
-    apps = [{ name = "Docs", url = "https://docs.example.com/" }]
   }
-  current_app = "Docs"
+  suite_css = module.portal.suite_css
 }
 
 data "aws_cloudfront_cache_policy" "caching_disabled" {
@@ -87,11 +86,11 @@ resource "aws_cloudfront_distribution" "this" {
 | distribution\_arn | ARN of the CloudFront distribution that serves the pages; the bucket policy grants read to it alone (string). | `string` | n/a | yes |
 | name | Prefix for the bucket (name-error-pages) and the origin access control (name-errors), lowercase letters, digits and hyphens (string). | `string` | n/a | yes |
 | title | Name shown on the page, such as the service's name (string). It is HTML-escaped. | `string` | n/a | yes |
-| current\_app | Name of the suite app these pages belong to (string), which the switcher marks as current; null marks none. | `string` | `null` | no |
 | fonts | Web fonts served from /\_errors/fonts/ and declared on the pages (list of objects); theme\_css names the families it uses. | ```list(object({ family = string weight = number woff2_base64 = string }))``` | `[]` | no |
 | icon\_svg | SVG markup served at /\_errors/icon.svg as the favicon and the suite bar's mark (string); null shows neither. | `string` | `null` | no |
 | status\_url | Extra link on the page to a status page (string), a path starting with / or an https:// URL; null shows none. | `string` | `null` | no |
-| suite | Suite bar above the card (object): the suite's name, its home url, and the apps listed after Home in the order given; every url is a path starting with / or an https:// URL. null shows no bar. | ```object({ name = string url = string apps = optional(list(object({ name = string url = string })), []) })``` | `null` | no |
+| suite | Suite bar above the card (object): the suite's name and its home url, a path starting with / or an https:// URL; null shows no bar. | ```object({ name = string url = string })``` | `null` | no |
+| suite\_css | The suite kit stylesheet (string), inlined when suite is set; its first line must be /* suite-kit 1 */. | `string` | `null` | no |
 | theme\_css | Stylesheet that replaces the bundled neutral light and dark tokens (string); null keeps them. It sets the custom properties --bg, --surface, --text, --muted, --border, --accent, --on-accent and --focus on :root, and optionally --font-body, --font-display and --radius. | `string` | `null` | no |
 
 ## Outputs

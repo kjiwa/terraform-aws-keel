@@ -41,38 +41,42 @@ variable "status_url" {
 }
 
 variable "suite" {
-  description = "Suite bar above the card (object): the suite's name, its home url, and the apps listed after Home in the order given; every url is a path starting with / or an https:// URL. null shows no bar."
+  description = "Suite bar above the card (object): the suite's name and its home url, a path starting with / or an https:// URL; null shows no bar."
   type = object({
     name = string
     url  = string
-    apps = optional(list(object({
-      name = string
-      url  = string
-    })), [])
   })
   default = null
 
   validation {
-    condition = var.suite == null || try(alltrue([
-      for url in concat([var.suite.url], var.suite.apps[*].url) : can(regex("^(/($|[^/\\\\\\s])|https://[^/\\s])\\S*$", url))
-    ]), false)
-    error_message = "Every suite url must be a path starting with a single / or an https:// URL, so a link cannot be a script, plaintext or protocol-relative URL."
+    condition     = var.suite == null || can(regex("^(/($|[^/\\\\\\s])|https://[^/\\s])\\S*$", var.suite.url))
+    error_message = "The suite url must be a path starting with a single / or an https:// URL, so the link cannot be a script, plaintext or protocol-relative URL."
   }
 
   validation {
-    condition     = var.suite == null || try(alltrue([for name in concat([var.suite.name], var.suite.apps[*].name) : length(name) > 0]), false)
-    error_message = "The suite and every app in it need a name, because the bar shows it."
+    condition     = var.suite == null || try(length(var.suite.name) > 0, false)
+    error_message = "The suite needs a name, because the bar shows it."
   }
 }
 
-variable "current_app" {
-  description = "Name of the suite app these pages belong to (string), which the switcher marks as current; null marks none."
+variable "suite_css" {
+  description = "The suite kit stylesheet (string), inlined when suite is set; its first line must be /* suite-kit 1 */."
   type        = string
   default     = null
 
   validation {
-    condition     = var.current_app == null || try(contains(var.suite.apps[*].name, var.current_app), false)
-    error_message = "current_app must be the name of an app in suite.apps, because it marks that entry of the switcher."
+    condition     = var.suite_css == null || startswith(var.suite_css, "/* suite-kit 1 */")
+    error_message = "suite_css must start with the line /* suite-kit 1 */, because that line names the kit version these pages are written for."
+  }
+
+  validation {
+    condition     = var.suite == null || var.suite_css != null
+    error_message = "suite_css is required when suite is set, because the suite bar and the card take their styles from the kit."
+  }
+
+  validation {
+    condition     = var.suite_css == null || !strcontains(try(lower(var.suite_css), ""), "</style")
+    error_message = "suite_css must not contain </style, because it is inlined in a style element."
   }
 }
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.11.0
+
+### Changed
+
+- **Breaking:** modules/error-pages: `suite` is `{ name, url }` and needs the new input `suite_css`, the suite kit stylesheet (first line `/* suite-kit 1 */`). The page inlines the kit and uses its bar, gate card and buttons; the bar holds the home link only. Remove `apps` from `suite` and drop `current_app`, which is gone along with the app switcher. Pages without `suite` are unchanged.
+
 ## v0.10.2
 
 ### Fixed
