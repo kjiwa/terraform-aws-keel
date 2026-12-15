@@ -124,6 +124,40 @@ run "writes_are_scoped_to_the_group_and_templates" {
   }
 }
 
+run "refresh_reason_marker_is_written_to_one_parameter" {
+  command = plan
+
+  override_resource {
+    target          = aws_ssm_parameter.refresh_reason
+    override_during = plan
+    values          = { arn = "arn:aws:ssm:us-west-2:123456789012:parameter/demo/ami-updater/refresh-reason" }
+  }
+
+  assert {
+    condition = (
+      aws_ssm_parameter.refresh_reason.name == "/demo/ami-updater/refresh-reason"
+      && aws_ssm_parameter.refresh_reason.value == "{}"
+      && aws_lambda_function.this.environment[0].variables["REFRESH_REASON_PARAM"] == aws_ssm_parameter.refresh_reason.name
+      && output.refresh_reason_param.name == aws_ssm_parameter.refresh_reason.name
+    )
+    error_message = "The marker parameter must start as {}, be named under the prefix, reach the handler and be an output."
+  }
+
+  assert {
+    condition = alltrue([
+      for s in data.aws_iam_policy_document.this.statement : (
+        contains(s.actions, "ssm:PutParameter") ? toset(s.resources) == toset([aws_ssm_parameter.refresh_reason.arn]) : true
+      )
+    ])
+    error_message = "PutParameter must be limited to the marker parameter."
+  }
+
+  assert {
+    condition     = length([for s in data.aws_iam_policy_document.this.statement : s if contains(s.actions, "ssm:PutParameter")]) == 1
+    error_message = "The updater must be allowed to write the marker."
+  }
+}
+
 run "templates_need_a_parameter_each" {
   command = plan
   variables {

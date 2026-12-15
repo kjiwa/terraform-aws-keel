@@ -33,6 +33,7 @@ def config(**overrides):
         "alarm_names": [],
         "dry_run": False,
         "namespace": "Test/Namespace",
+        "refresh_reason_param": "/demo/ami-updater/refresh-reason",
     }
     values.update(overrides)
     return ami_updater.Config(**values)
@@ -41,6 +42,10 @@ def config(**overrides):
 class FakeSsm:
     def __init__(self, amis):
         self.amis = amis
+        self.puts = []
+
+    def put_parameter(self, **kwargs):
+        self.puts.append(kwargs)
 
     def get_parameter(self, Name):
         return {"Parameter": {"Value": self.amis[Name]}}
@@ -202,6 +207,7 @@ def run(cfg=None, ec2=None, autoscaling=None, cloudwatch=None, ssm=None):
     cloudwatch = cloudwatch or FakeCloudwatch()
     ssm = ssm or FakeSsm({PARAMETERS[a]: NEW[a] for a in NEW})
     result = ami_updater.run(cfg or config(), ec2, autoscaling, ssm, cloudwatch, NOW)
+    run.ssm = ssm
     return result, ec2, autoscaling, cloudwatch
 
 
@@ -321,6 +327,48 @@ def test_refreshes_when_a_running_image_is_older_than_the_limit_and_a_newer_one_
         }
     ]
     assert result["refresh"] == "refresh-1"
+
+
+def test_records_the_reason_once_the_refresh_has_started():
+    created = {**{a: days_ago(2) for a in NEW.values()}, "ami-ancient": days_ago(15)}
+    ec2 = FakeEc2(OLD, created=created, instances={"i-1": "ami-ancient"})
+    result, _, _, _ = run(ec2=ec2, autoscaling=FakeAutoscaling(["i-1"]))
+    reason = (
+        "instance i-1 runs ami-ancient, 15 days old (limit 14 days); "
+        "target ami-new-arm, ami-new-x86"
+    )
+    assert result["reason"] == reason
+    assert run.ssm.puts == [
+        {
+            "Name": "/demo/ami-updater/refresh-reason",
+            "Value": json.dumps(
+                {"time": NOW.isoformat(), "refresh_id": "refresh-1", "reason": reason}
+            ),
+            "Type": "String",
+            "Overwrite": True,
+        }
+    ]
+
+
+def test_writes_no_marker_when_starting_the_refresh_fails():
+    created = {**{a: days_ago(2) for a in NEW.values()}, "ami-ancient": days_ago(15)}
+    ec2 = FakeEc2(OLD, created=created, instances={"i-1": "ami-ancient"})
+    autoscaling = FakeAutoscaling(["i-1"])
+
+    def fail(**kwargs):
+        raise RuntimeError("denied")
+
+    autoscaling.start_instance_refresh = fail
+    ssm = FakeSsm({PARAMETERS[a]: NEW[a] for a in NEW})
+    with pytest.raises(RuntimeError):
+        run(ec2=ec2, autoscaling=autoscaling, ssm=ssm)
+    assert ssm.puts == []
+
+
+def test_writes_no_marker_without_a_refresh():
+    result, _, _, _ = run()
+    assert result["refresh"] is None and result["reason"] is None
+    assert run.ssm.puts == []
 
 
 def test_omits_the_warmup_when_none_is_set():
@@ -444,6 +492,8 @@ def test_dry_run_changes_nothing_and_reports_what_it_would_do():
         "x86_64",
     ]
     assert result["pin"] is True and result["refresh"] == "dry-run"
+    assert result["reason"].startswith("instance i-1 runs ami-ancient")
+    assert run.ssm.puts == []
 
 
 def test_config_reads_the_environment():
@@ -463,6 +513,7 @@ def test_config_reads_the_environment():
         "ALARM_NAMES": json.dumps(["a"]),
         "DRY_RUN": "true",
         "METRIC_NAMESPACE": "Test/Namespace",
+        "REFRESH_REASON_PARAM": "/demo/ami-updater/refresh-reason",
     }
     cfg = ami_updater.Config.from_env(env)
     assert (
@@ -473,6 +524,7 @@ def test_config_reads_the_environment():
     )
     assert cfg.preferences["instance_warmup"] is None
     assert cfg.namespace == "Test/Namespace"
+    assert cfg.refresh_reason_param == "/demo/ami-updater/refresh-reason"
 
 
 def test_handler_bounds_every_client_with_one_botocore_config(monkeypatch):
@@ -503,6 +555,7 @@ def test_handler_bounds_every_client_with_one_botocore_config(monkeypatch):
         "ALARM_NAMES": json.dumps([]),
         "DRY_RUN": "false",
         "METRIC_NAMESPACE": "Test/Namespace",
+        "REFRESH_REASON_PARAM": "/demo/ami-updater/refresh-reason",
     }.items():
         monkeypatch.setenv(key, value)
 

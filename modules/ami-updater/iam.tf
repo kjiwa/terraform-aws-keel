@@ -43,6 +43,13 @@ data "aws_iam_policy_document" "this" {
   }
 
   statement {
+    sid       = "WriteRefreshReason"
+    effect    = "Allow"
+    actions   = ["ssm:PutParameter"]
+    resources = [aws_ssm_parameter.refresh_reason.arn]
+  }
+
+  statement {
     sid       = "WriteTemplateVersions"
     effect    = "Allow"
     actions   = ["ec2:CreateLaunchTemplateVersion"]
