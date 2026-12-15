@@ -37,6 +37,7 @@ class Config:
     alarm_names: list
     dry_run: bool
     namespace: str
+    refresh_reason_param: str
 
     @classmethod
     def from_env(cls, env):
@@ -50,6 +51,7 @@ class Config:
             alarm_names=json.loads(env["ALARM_NAMES"]),
             dry_run=env["DRY_RUN"] == "true",
             namespace=env["METRIC_NAMESPACE"],
+            refresh_reason_param=env["REFRESH_REASON_PARAM"],
         )
 
 
@@ -227,11 +229,19 @@ def _refresh_preferences(preferences):
     return result
 
 
-def _needs_refresh(config, instance_images, ages, targets):
+def _stale_instance(config, instance_images, ages, targets):
+    """The first instance (by id) whose image is past the limit and not itself targeted, with that image's age; else None."""
     limit = datetime.timedelta(days=config.max_age_days)
-    return any(
-        ages.get(image) is not None and ages[image] > limit and image not in targets
-        for image in instance_images.values()
+    for instance_id, image in sorted(instance_images.items()):
+        if ages.get(image) is not None and ages[image] > limit and image not in targets:
+            return instance_id, image
+    return None
+
+
+def _reason(config, instance_id, image, age, targets):
+    return (
+        f"instance {instance_id} runs {image}, {age.days} days old "
+        f"(limit {config.max_age_days:g} days); target {', '.join(sorted(targets))}"
     )
 
 
@@ -244,18 +254,34 @@ def _check_templates(config, group):
         )
 
 
-def _refresh(config, autoscaling, instance_images, ages, latest):
-    """None when no refresh is needed, "dry-run" on a dry run, else the refresh id."""
+def _record_reason(config, ssm, refresh_id, reason, now):
+    ssm.put_parameter(
+        Name=config.refresh_reason_param,
+        Value=json.dumps(
+            {"time": now.isoformat(), "refresh_id": refresh_id, "reason": reason}
+        ),
+        Type="String",
+        Overwrite=True,
+    )
+
+
+def _refresh(config, autoscaling, ssm, instance_images, ages, latest, now):
+    """(None, None) when no refresh is needed, ("dry-run", reason) on a dry run, else (refresh id, reason). The reason is recorded once the refresh has started."""
     targets = {image for _, image in latest.values()}
-    if not _needs_refresh(config, instance_images, ages, targets):
-        return None
+    stale = _stale_instance(config, instance_images, ages, targets)
+    if stale is None:
+        return None, None
+    instance_id, image = stale
+    reason = _reason(config, instance_id, image, ages[image], targets)
     if config.dry_run:
-        return "dry-run"
-    return autoscaling.start_instance_refresh(
+        return "dry-run", reason
+    refresh_id = autoscaling.start_instance_refresh(
         AutoScalingGroupName=config.asg_name,
         Strategy="Rolling",
         Preferences=_refresh_preferences(config.preferences),
     )["InstanceRefreshId"]
+    _record_reason(config, ssm, refresh_id, reason, now)
+    return refresh_id, reason
 
 
 def run(config, ec2, autoscaling, ssm, cloudwatch, now):
@@ -276,7 +302,9 @@ def run(config, ec2, autoscaling, ssm, cloudwatch, now):
     if pins and not config.dry_run:
         autoscaling.update_auto_scaling_group(**_group_update(group, pins))
 
-    refresh = _refresh(config, autoscaling, instance_images, ages, latest)
+    refresh, reason = _refresh(
+        config, autoscaling, ssm, instance_images, ages, latest, now
+    )
 
     return {
         "dry_run": config.dry_run,
@@ -284,6 +312,7 @@ def run(config, ec2, autoscaling, ssm, cloudwatch, now):
         "would_write": planned,
         "pin": bool(pins),
         "refresh": refresh,
+        "reason": reason,
     }
 
 

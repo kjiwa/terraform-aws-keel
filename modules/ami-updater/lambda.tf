@@ -26,15 +26,16 @@ resource "aws_lambda_function" "this" {
 
   environment {
     variables = {
-      ASG_NAME            = var.asg_name
-      LAUNCH_TEMPLATE_IDS = jsonencode(var.launch_template_ids)
-      SSM_PARAMETERS      = jsonencode(var.ssm_parameters)
-      MIN_AGE_HOURS       = tostring(var.min_age_hours)
-      MAX_AGE_DAYS        = tostring(var.ami_max_age_days)
-      PREFERENCES         = jsonencode({ for key, value in var.refresh_preferences : key => value if key != "alarm_names" })
-      ALARM_NAMES         = jsonencode(var.refresh_preferences.alarm_names)
-      DRY_RUN             = tostring(var.dry_run)
-      METRIC_NAMESPACE    = local.metric_namespace
+      ASG_NAME             = var.asg_name
+      LAUNCH_TEMPLATE_IDS  = jsonencode(var.launch_template_ids)
+      SSM_PARAMETERS       = jsonencode(var.ssm_parameters)
+      MIN_AGE_HOURS        = tostring(var.min_age_hours)
+      MAX_AGE_DAYS         = tostring(var.ami_max_age_days)
+      PREFERENCES          = jsonencode({ for key, value in var.refresh_preferences : key => value if key != "alarm_names" })
+      ALARM_NAMES          = jsonencode(var.refresh_preferences.alarm_names)
+      DRY_RUN              = tostring(var.dry_run)
+      METRIC_NAMESPACE     = local.metric_namespace
+      REFRESH_REASON_PARAM = aws_ssm_parameter.refresh_reason.name
     }
   }
 

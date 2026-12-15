@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.13.0
+
+### Added
+
+- modules/ami-updater: a refresh it starts is recorded in the SSM parameter `/<name_prefix>/ami-updater/refresh-reason` as `{time, refresh_id, reason}`, written after `StartInstanceRefresh` returns and never on a dry run. The reason names the instance, its AMI, the AMI's age, the limit and the target. New output `refresh_reason_param` (`{ name, arn }`), and the result of a run gains `reason`. The Lambda role gains `ssm:PutParameter` on that parameter only.
+
 ## v0.12.0
 
 ### Changed

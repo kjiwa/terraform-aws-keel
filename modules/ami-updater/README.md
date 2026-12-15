@@ -2,7 +2,7 @@
 
 Keeps an Auto Scaling group's launch templates on the newest Amazon Linux AMI without replacing instances the moment AWS publishes one.
 
-A daily Lambda reads the SSM public parameter of each architecture. When that AMI has been published for `min_age_hours` and differs from the launch template's latest version, it writes a new version that copies the latest and changes the image, then points the group at it. Running instances keep their AMI until they are replaced for another reason. It starts an instance refresh only when a running instance's AMI is older than `ami_max_age_days` and a newer AMI is targeted. The refresh uses `refresh_preferences` and the group's own lifecycle hooks. A run does nothing while a refresh is in progress or a named alarm is in ALARM.
+A daily Lambda reads the SSM public parameter of each architecture. When that AMI has been published for `min_age_hours` and differs from the launch template's latest version, it writes a new version that copies the latest and changes the image, then points the group at it. Running instances keep their AMI until they are replaced for another reason. It starts an instance refresh only when a running instance's AMI is older than `ami_max_age_days` and a newer AMI is targeted. The refresh uses `refresh_preferences` and the group's own lifecycle hooks. Once it has started, the updater records `{time, refresh_id, reason}` in the SSM parameter `refresh_reason_param` (`{}` until then); a dry run writes nothing. A run does nothing while a refresh is in progress or a named alarm is in ALARM.
 
 The consumer's launch template ignores changes to `image_id`, so Terraform seeds the first image and never reverts the updater. The group pins launch template versions by number (`latest_version`), not `$Latest`: `$Latest` would stop a Terraform-triggered refresh when a template changes, and AWS does not allow SSM-parameter AMIs with attribute-based instance selection or skip-matching. `DesiredConfiguration` and skip-matching are not used.
 
@@ -28,6 +28,7 @@ The consumer's launch template ignores changes to `image_id`, so Terraform seeds
 | [aws_iam_role_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_lambda_function.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_function) | resource |
 | [aws_lambda_permission.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_permission) | resource |
+| [aws_ssm_parameter.refresh_reason](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssm_parameter) | resource |
 | [archive_file.this](https://registry.terraform.io/providers/hashicorp/archive/latest/docs/data-sources/file) | data source |
 | [aws_caller_identity.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/caller_identity) | data source |
 | [aws_iam_policy_document.assume_role](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
@@ -57,4 +58,5 @@ The consumer's launch template ignores changes to `image_id`, so Terraform seeds
 | ---- | ----------- |
 | alarm\_names | Alarms for a running AMI far past ami\_max\_age\_days and for updater failures. |
 | function\_name | Updater Lambda function name; invoke it to run the updater outside its schedule. |
+| refresh\_reason\_param | SSM parameter the updater writes the reason and id of each refresh it starts to, as JSON {time, refresh\_id, reason}; {} until the first one (object of name and arn). |
 <!-- END_TF_DOCS -->
