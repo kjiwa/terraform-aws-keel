@@ -71,6 +71,12 @@ variable "refresh_preferences" {
   default = {}
 }
 
+variable "schedule_expression" {
+  description = "EventBridge schedule of the updater's run, in UTC (string). Run it at least daily, because the age alarm reads one day at a time."
+  type        = string
+  default     = "rate(1 day)"
+}
+
 variable "alarm_topic_arn" {
   description = "Existing SNS topic ARN notified when the updater fails or a running AMI stays past ami_max_age_days by the age alarm's margin (string)."
   type        = string

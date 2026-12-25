@@ -71,7 +71,7 @@ variable "vpc_origin_generation" {
 variable "schedule_expression" {
   description = "EventBridge schedule that reconciles whatever an instance-running event missed (string)."
   type        = string
-  default     = "rate(1 minute)"
+  default     = "rate(5 minutes)"
 }
 
 variable "active" {

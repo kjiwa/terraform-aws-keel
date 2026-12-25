@@ -116,8 +116,8 @@ run "schedule_and_instance_running_rules" {
   command = plan
 
   assert {
-    condition     = aws_cloudwatch_event_rule.this.schedule_expression == "rate(1 minute)" && aws_cloudwatch_event_rule.this.state == "ENABLED"
-    error_message = "The schedule defaults to one minute and is enabled."
+    condition     = aws_cloudwatch_event_rule.this.schedule_expression == "rate(5 minutes)" && aws_cloudwatch_event_rule.this.state == "ENABLED"
+    error_message = "The schedule defaults to five minutes and is enabled."
   }
 
   assert {
@@ -136,11 +136,11 @@ run "inactive_disables_both_rules" {
 
   variables {
     active              = false
-    schedule_expression = "rate(5 minutes)"
+    schedule_expression = "rate(10 minutes)"
   }
 
   assert {
-    condition     = aws_cloudwatch_event_rule.this.state == "DISABLED" && aws_cloudwatch_event_rule.instance_running.state == "DISABLED" && aws_cloudwatch_event_rule.this.schedule_expression == "rate(5 minutes)"
+    condition     = aws_cloudwatch_event_rule.this.state == "DISABLED" && aws_cloudwatch_event_rule.instance_running.state == "DISABLED" && aws_cloudwatch_event_rule.this.schedule_expression == "rate(10 minutes)"
     error_message = "active = false disables both rules, and the schedule is configurable."
   }
 }

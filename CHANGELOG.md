@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.14.0
+
+### Changed
+
+- modules/vpc-origin-repoint: `schedule_expression` defaults to `rate(5 minutes)`, not `rate(1 minute)`. An idle run is 12 CloudTrail-recorded API calls, about 17,000 management events a day at one run a minute. Upgrade: a missed instance-running event now waits up to 5 minutes; set `schedule_expression` to keep the old cadence.
+
+### Added
+
+- modules/ami-updater: input `schedule_expression` (default `rate(1 day)`), the EventBridge schedule of the updater's run.
+
 ## v0.13.0
 
 ### Added

@@ -1,4 +1,4 @@
-# The updater publishes once a day, so one daily period holds one datapoint;
+# The updater runs at least once a day, so every daily period holds a datapoint;
 # a group with no instances publishes nothing, which is not a breach. The
 # threshold sits a week past the refresh limit: a refresh that should have
 # run by then did not.
