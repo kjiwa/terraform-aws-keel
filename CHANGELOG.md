@@ -4,7 +4,7 @@
 
 ### Changed
 
-- modules/audit: the metric filters set no `default_value`, so each audit metric exists only in hours with a matching event. A custom metric bills only for hours in which it reports, and three always-zero metrics cost about 0.90 USD a month. Upgrade: the filters update in place, and the alarms rest in OK on missing data (`treat_missing_data = "notBreaching"`, unchanged).
+- modules/audit: the metric filters set no `default_value`, so each audit metric exists only in hours with a matching event. A custom metric bills only for hours in which it reports, and three always-zero metrics cost about 0.90 USD a month. The alarms read the metric through `FILL(m1, 0)`, which keeps their timing: ALARM for 5 minutes after an event, and again for an event after that. Upgrade: the filters and alarms update in place.
 
 ## v0.14.0
 
