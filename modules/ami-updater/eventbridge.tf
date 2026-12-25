@@ -1,7 +1,7 @@
 resource "aws_cloudwatch_event_rule" "this" {
   name                = local.function_name
   description         = "Advance the launch templates of ${var.asg_name} to the newest AMI."
-  schedule_expression = "rate(1 day)"
+  schedule_expression = var.schedule_expression
 
   tags = {
     Name = local.function_name

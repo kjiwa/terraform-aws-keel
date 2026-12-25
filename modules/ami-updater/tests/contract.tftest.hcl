@@ -84,6 +84,36 @@ run "runs_daily" {
   }
 }
 
+run "schedule_follows_the_input" {
+  command = plan
+  variables {
+    schedule_expression = "cron(0 10 * * ? *)"
+  }
+
+  assert {
+    condition     = aws_cloudwatch_event_rule.this.schedule_expression == "cron(0 10 * * ? *)"
+    error_message = "The schedule rule must use schedule_expression."
+  }
+}
+
+run "schedule_must_be_daily" {
+  command = plan
+  variables {
+    schedule_expression = "rate(1 hour)"
+  }
+
+  expect_failures = [var.schedule_expression]
+}
+
+run "schedule_cannot_skip_days" {
+  command = plan
+  variables {
+    schedule_expression = "cron(0 10 ? * MON *)"
+  }
+
+  expect_failures = [var.schedule_expression]
+}
+
 run "alarm_watches_the_oldest_running_image" {
   command = plan
 

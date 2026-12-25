@@ -71,6 +71,17 @@ variable "refresh_preferences" {
   default = {}
 }
 
+variable "schedule_expression" {
+  description = "EventBridge schedule of the updater's one run a day, in UTC (string): rate(1 day), or a cron expression with a fixed minute and hour such as cron(0 10 * * ? *). Once a day because the age alarm reads one datapoint a day and every run retries a refresh that failed."
+  type        = string
+  default     = "rate(1 day)"
+
+  validation {
+    condition     = can(regex("^(rate\\(1 day\\)|cron\\([0-5]?[0-9] ([01]?[0-9]|2[0-3]) \\* \\* \\? \\*\\))$", var.schedule_expression))
+    error_message = "schedule_expression must be rate(1 day) or cron(<minute> <hour> * * ? *)."
+  }
+}
+
 variable "alarm_topic_arn" {
   description = "Existing SNS topic ARN notified when the updater fails or a running AMI stays past ami_max_age_days by the age alarm's margin (string)."
   type        = string
