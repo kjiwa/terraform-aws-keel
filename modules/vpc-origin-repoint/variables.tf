@@ -69,7 +69,7 @@ variable "vpc_origin_generation" {
 }
 
 variable "schedule_expression" {
-  description = "EventBridge schedule that reconciles whatever an instance-running event missed (string)."
+  description = "EventBridge schedule of the reconcile that picks up whatever the instance-running run missed or deferred (string): a missed event, an origin still deploying when its wait ran out, a secondary role that backed off, the sweep of replaced origins."
   type        = string
   default     = "rate(5 minutes)"
 }

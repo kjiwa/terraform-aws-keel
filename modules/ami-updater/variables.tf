@@ -72,9 +72,14 @@ variable "refresh_preferences" {
 }
 
 variable "schedule_expression" {
-  description = "EventBridge schedule of the updater's run, in UTC (string). Run it at least daily, because the age alarm reads one day at a time."
+  description = "EventBridge schedule of the updater's one run a day, in UTC (string): rate(1 day), or a cron expression with a fixed minute and hour such as cron(0 10 * * ? *). Once a day because the age alarm reads one datapoint a day and every run retries a refresh that failed."
   type        = string
   default     = "rate(1 day)"
+
+  validation {
+    condition     = can(regex("^(rate\\(1 day\\)|cron\\([0-5]?[0-9] ([01]?[0-9]|2[0-3]) \\* \\* \\? \\*\\))$", var.schedule_expression))
+    error_message = "schedule_expression must be rate(1 day) or cron(<minute> <hour> * * ? *)."
+  }
 }
 
 variable "alarm_topic_arn" {

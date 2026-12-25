@@ -82,7 +82,7 @@ The Lambda's timeout is 900 s. It reads its own deadline from the invocation con
 | active | Whether the schedule and the instance-running rule are enabled (bool). When false the rules are disabled, for a group scaled to zero. | `bool` | `true` | no |
 | log\_group\_retention\_days | Days to retain the Lambda's CloudWatch log group (number). Must be a retention value CloudWatch Logs accepts. | `number` | `30` | no |
 | require\_instance | Whether the plan fails when the Auto Scaling group has no running instance (bool). CloudFront rejects a VPC origin created without a real target, so leave it true for a new deployment. Set it false for one whose group may be scaled to zero and woken in a single apply: its VPC origins already exist, and a placeholder target is ignored by their lifecycle. | `bool` | `true` | no |
-| schedule\_expression | EventBridge schedule that reconciles whatever an instance-running event missed (string). | `string` | `"rate(5 minutes)"` | no |
+| schedule\_expression | EventBridge schedule of the reconcile that picks up whatever the instance-running run missed or deferred (string): a missed event, an origin still deploying when its wait ran out, a secondary role that backed off, the sweep of replaced origins. | `string` | `"rate(5 minutes)"` | no |
 | vpc\_origin\_generation | Suffix of each VPC origin's name, which CloudFront requires to be unique per account (number). Bump it to force a clean replacement. | `number` | `1` | no |
 
 ## Outputs
