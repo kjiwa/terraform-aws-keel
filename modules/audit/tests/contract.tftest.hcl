@@ -170,8 +170,18 @@ run "metric_namespace_derived_from_prefix" {
   }
 
   assert {
-    condition     = alltrue([for a in aws_cloudwatch_metric_alarm.audit : a.namespace == "DemoAppAudit"])
+    condition     = alltrue([for a in aws_cloudwatch_metric_alarm.audit : one([for q in a.metric_query : one(q.metric).namespace if length(q.metric) > 0]) == "DemoAppAudit"])
     error_message = "Alarms must read the same namespace the filters write."
+  }
+
+  assert {
+    condition     = alltrue([for a in aws_cloudwatch_metric_alarm.audit : one([for q in a.metric_query : q.expression if q.id == "matches"]) == "FILL(m1, 0)"])
+    error_message = "An alarm must read a quiet period as zero, or it holds ALARM and hides a second event."
+  }
+
+  assert {
+    condition     = alltrue([for f in aws_cloudwatch_log_metric_filter.audit : one(f.metric_transformation).default_value == null])
+    error_message = "A filter must report matches only: a default value bills the metric every hour."
   }
 }
 
@@ -183,7 +193,7 @@ run "metric_namespace_override" {
   }
 
   assert {
-    condition     = alltrue([for f in aws_cloudwatch_log_metric_filter.audit : one(f.metric_transformation).namespace == "Custom/Audit"]) && alltrue([for a in aws_cloudwatch_metric_alarm.audit : a.namespace == "Custom/Audit"])
+    condition     = alltrue([for f in aws_cloudwatch_log_metric_filter.audit : one(f.metric_transformation).namespace == "Custom/Audit"]) && alltrue([for a in aws_cloudwatch_metric_alarm.audit : one([for q in a.metric_query : one(q.metric).namespace if length(q.metric) > 0]) == "Custom/Audit"])
     error_message = "metric_namespace must override the derived namespace on filters and alarms."
   }
 }

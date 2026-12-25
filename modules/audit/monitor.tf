@@ -165,10 +165,9 @@ resource "aws_cloudwatch_log_metric_filter" "audit" {
   pattern        = each.value
 
   metric_transformation {
-    name          = each.key
-    namespace     = local.metric_namespace
-    value         = "1"
-    default_value = "0"
+    name      = each.key
+    namespace = local.metric_namespace
+    value     = "1"
   }
 }
 
@@ -177,14 +176,32 @@ resource "aws_cloudwatch_metric_alarm" "audit" {
 
   alarm_name          = "${var.name_prefix}-audit-${each.key}"
   alarm_description   = "CloudTrail: ${each.key} detected in the last 5 minutes."
-  namespace           = local.metric_namespace
-  metric_name         = each.key
-  statistic           = "Sum"
-  period              = 300
   evaluation_periods  = 1
   threshold           = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
+
+  # The filter reports matches only, so a quiet period has no datapoint. On
+  # missing data alone the alarm judges its last real datapoint and holds ALARM
+  # for about 16 minutes, sending nothing for a second event; FILL makes the
+  # quiet period a zero.
+  metric_query {
+    id          = "matches"
+    expression  = "FILL(m1, 0)"
+    label       = each.key
+    return_data = true
+  }
+
+  metric_query {
+    id = "m1"
+
+    metric {
+      namespace   = local.metric_namespace
+      metric_name = each.key
+      stat        = "Sum"
+      period      = 300
+    }
+  }
 
   alarm_actions = [aws_sns_topic.audit.arn]
 }
