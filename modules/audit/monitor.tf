@@ -165,10 +165,9 @@ resource "aws_cloudwatch_log_metric_filter" "audit" {
   pattern        = each.value
 
   metric_transformation {
-    name          = each.key
-    namespace     = local.metric_namespace
-    value         = "1"
-    default_value = "0"
+    name      = each.key
+    namespace = local.metric_namespace
+    value     = "1"
   }
 }
 

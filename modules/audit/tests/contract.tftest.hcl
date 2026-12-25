@@ -173,6 +173,11 @@ run "metric_namespace_derived_from_prefix" {
     condition     = alltrue([for a in aws_cloudwatch_metric_alarm.audit : a.namespace == "DemoAppAudit"])
     error_message = "Alarms must read the same namespace the filters write."
   }
+
+  assert {
+    condition     = alltrue([for f in aws_cloudwatch_log_metric_filter.audit : one(f.metric_transformation).default_value == null])
+    error_message = "A filter must report matches only: a default value bills the metric every hour."
+  }
 }
 
 run "metric_namespace_override" {
