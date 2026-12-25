@@ -6,6 +6,8 @@ The bucket and its key are protected by `prevent_destroy`. Run one instance per 
 
 The caller's provider sets the region, `allowed_account_ids`, and default tags.
 
+To turn `kms_encryption_enabled` off on a deployed bucket, run `terraform state rm` on the module's `aws_kms_key.this[0]`, set the variable to `false`, and apply, which removes the alias and makes SSE-S3 the default. Existing objects keep the old key: copy each current object onto itself with `aws s3api copy-object --server-side-encryption AES256`, delete the noncurrent versions that name the key, then schedule the key's deletion.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
